@@ -30,7 +30,7 @@ cmake --build build-native
 
 Linux 桌面可运行 `QT_QPA_PLATFORM=offscreen build-native/Cube --self-test`。该测试在本机 Qt 引擎内逐型号执行动作、验证状态、回放求解、读取课程，并构造真实界面。生成脚本会同步打包注册的几何数据、课程、求解器及预生成的三阶搜索表。
 
-Android 使用 Android Qt 套件构建可安装的测试 APK。Windows 构建通过 windeployqt 携带所需 DLL 和平台插件。iOS 同时生成模拟器 .app 和设备用未签名 IPA，设备包需用安装者自己的 Apple 签名安装。另在 x86_64 Android 模拟器安装 APK、启用飞行模式、核对存活进程和截图。iOS 模拟器同样安装、启动并截图。各端完整命令见仓库的 Native clients 工作流。
+Android 使用 Android Qt 套件构建可安装的测试 APK。Windows 构建通过 windeployqt 携带所需 DLL 和平台插件。iOS 同时生成 x86_64 模拟器 .app 和 arm64 设备用未签名 IPA，设备包需用安装者自己的 Apple 签名安装。另在 x86_64 Android 模拟器安装 APK、启用飞行模式、核对存活进程和截图。iOS 模拟器同样安装、启动并截图。各端完整命令见仓库的 Native clients 工作流。
 
 ## 三方依赖
 

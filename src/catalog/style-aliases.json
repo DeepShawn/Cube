@@ -1,0 +1,316 @@
+[
+  {
+    "id": "pyram",
+    "article": "pyraminx.htm",
+    "specimens": [
+      "Pyraminx",
+      "Pyraminx Metallic",
+      "Soviet Pyraminx",
+      "Pyraminx Keychain"
+    ],
+    "aliases": [
+      "Meffert's Pyraminx",
+      "Metallic Pyraminx",
+      "Keychain Pyraminx",
+      "金属金字塔",
+      "金字塔钥匙扣"
+    ]
+  },
+  {
+    "id": "pg-tetraminx",
+    "article": "pyraminx.htm",
+    "specimens": [
+      "Tetraminx",
+      "Rounded Tetraminx"
+    ],
+    "aliases": [
+      "Rounded Tetraminx",
+      "圆角无尖金字塔"
+    ]
+  },
+  {
+    "id": "222",
+    "article": "cube2.htm",
+    "specimens": [
+      "Rubik's Pocket Cube",
+      "Rubik's 2x2",
+      "2x2x2",
+      "V-Cube 2 Black",
+      "V-Cube 2 Black Pillowed",
+      "V-Cube 2 White",
+      "V-Cube 2 White Pillowed",
+      "Rubik's Ice Cube",
+      "2x2x2 Keychain",
+      "2x2x2 Clear"
+    ],
+    "aliases": [
+      "Rubik’s 2×2",
+      "V-CUBE 2",
+      "Eastsheen 2x2 Keychain",
+      "Pocket Cube Keychain",
+      "透明二阶",
+      "二阶钥匙扣"
+    ]
+  },
+  {
+    "id": "333",
+    "article": "cube3.htm",
+    "specimens": [
+      "Rubik's Cube",
+      "Rubik's Cube 25 Years",
+      "Rubik's Cube Deluxe",
+      "Rubik's Cube ver 2.0",
+      "3x3x3",
+      "Pi Cube",
+      "Dian Sheng Cube",
+      "3x3x3 Funs Puzzle ShuangRen",
+      "Small Cube",
+      "3x3x3 Spots",
+      "3x3x3 Diamonds",
+      "3x3x3 Tiled",
+      "3x3x3 Wellness Cube",
+      "3x3x3 White",
+      "Big Chinese Cube",
+      "3x3x3 Giant",
+      "3x3x3 Big",
+      "3x3x3 Cube Sparkly",
+      "3x3x3 54.6mm",
+      "3x3x3 42mm",
+      "3x3x3 GuHong",
+      "3x3x3 LingYun",
+      "3x3x3 LunHui",
+      "Keychain Cube",
+      "Rubik's Cube Keychain",
+      "3x3x3 Keychain",
+      "Old Brand Magic Square",
+      "3x3x3 Pillow",
+      "Concave Cube"
+    ],
+    "aliases": [
+      "DaYan GuHong",
+      "DaYan LingYun",
+      "DaYan LunHui",
+      "FangShi ShuangRen",
+      "DianSheng 3x3",
+      "DaYan 42mm",
+      "Rubik’s 3×3 Keychain",
+      "透明三阶",
+      "三阶钥匙扣",
+      "大雁孤鸿",
+      "大雁凌云",
+      "大雁轮回",
+      "点盛三阶"
+    ]
+  },
+  {
+    "id": "picture",
+    "article": "cube3.htm",
+    "specimens": [
+      "3x3x3 Earth",
+      "3x3x3 Dinosaurs",
+      "3x3x3 Dogs",
+      "3x3x3 Disney",
+      "3x3x3 Lotus",
+      "3x3x3 Charles Diana",
+      "3x3x3 Transparent"
+    ],
+    "aliases": [
+      "Earth Picture Cube",
+      "Disney Picture Cube",
+      "透明星形三阶"
+    ]
+  },
+  {
+    "id": "mirror",
+    "article": "cube3.htm",
+    "specimens": [
+      "3x3x3 Mirror Blocks"
+    ],
+    "aliases": [
+      "3x3 Mirror Cube",
+      "三阶镜面"
+    ]
+  },
+  {
+    "id": "pg-4x4x4",
+    "article": "cube4.htm",
+    "specimens": [
+      "Rubik's Revenge",
+      "Rubik's Studio 4x4x4",
+      "Rubik 4x4x4",
+      "Rubik's Master Cube",
+      "4x4x4",
+      "4x4x4 with springs",
+      "4x4x4 Moyu Aosu",
+      "4x4x4 Magic Cube"
+    ],
+    "aliases": [
+      "MoYu AoSu",
+      "MoYu AoSu 4x4",
+      "Rubik’s 4×4",
+      "Rubik’s Revenge 4x4",
+      "魔域傲速"
+    ]
+  },
+  {
+    "id": "pg-5x5x5",
+    "article": "cube5.htm",
+    "specimens": [
+      "V-Cube 5",
+      "5x5x5 Professor's Cube",
+      "5x5x5",
+      "5x5x5 Transparent"
+    ],
+    "aliases": [
+      "V-CUBE 5",
+      "Transparent 5x5",
+      "透明五阶"
+    ]
+  },
+  {
+    "id": "pg-6x6x6",
+    "article": "cube6.htm",
+    "specimens": [
+      "V-Cube 6",
+      "6x6x6"
+    ],
+    "aliases": [
+      "V-CUBE 6"
+    ]
+  },
+  {
+    "id": "pg-7x7x7",
+    "article": "cube7.htm",
+    "specimens": [
+      "V-Cube 7"
+    ],
+    "aliases": [
+      "V-CUBE 7"
+    ]
+  },
+  {
+    "id": "pg-13x13x13",
+    "article": "",
+    "specimens": [
+      "13x13x13 Moyu"
+    ],
+    "aliases": [
+      "MoYu 13×13",
+      "魔域十三阶"
+    ]
+  },
+  {
+    "id": "pg-skewb",
+    "article": "skewb.htm",
+    "specimens": [
+      "Skewb Keychain",
+      "Skewb",
+      "Holey Skewb",
+      "Skewb Pillow",
+      "Holey Skewb Pillow"
+    ],
+    "aliases": [
+      "Meffert’s Skewb",
+      "Pyraminx Cube",
+      "Skewb Keyring",
+      "斜转钥匙扣"
+    ]
+  },
+  {
+    "id": "pg-dino",
+    "article": "dinocube.htm",
+    "specimens": [
+      "Dino Cube",
+      "Pillow Dino 6-Color",
+      "Pillow Void Dino"
+    ],
+    "aliases": [
+      "6-Color Pillow Dino Cube",
+      "六色恐龙魔方"
+    ]
+  },
+  {
+    "id": "pg-megaminx",
+    "article": "megaminx.htm",
+    "specimens": [
+      "Hungarian Supernova",
+      "Megaminx 1",
+      "Megaminx 2",
+      "Megaminx Chinese",
+      "Big Megaminx"
+    ],
+    "aliases": [
+      "DaYan Megaminx 1",
+      "DaYan Megaminx 2",
+      "Hungarian Supernova 12-colour",
+      "大雁五魔方"
+    ]
+  },
+  {
+    "id": "pg-cuboid-2x2x3",
+    "article": "cube223.htm",
+    "specimens": [
+      "Tower Cube 2x2x3"
+    ],
+    "aliases": [
+      "Gentosha Tower Cube",
+      "幻冬舍塔方"
+    ]
+  },
+  {
+    "id": "pg-cuboid-2x3x3",
+    "article": "domino.htm",
+    "specimens": [
+      "3x3x2 White",
+      "3x3x2"
+    ],
+    "aliases": [
+      "六色 3x3x2"
+    ]
+  },
+  {
+    "id": "pg-cuboid-3x3x4",
+    "article": "",
+    "specimens": [
+      "3x3x4",
+      "Cubic 3x3x4"
+    ],
+    "aliases": [
+      "Cubic 3×3×4"
+    ]
+  },
+  {
+    "id": "pg-fto",
+    "article": "octaface.htm",
+    "specimens": [
+      "Face-turning Octahedron",
+      "Faceturning Octahedron"
+    ],
+    "aliases": [
+      "Face Turning Octahedron",
+      "面转八面体"
+    ]
+  },
+  {
+    "id": "sq1",
+    "article": "square1.htm",
+    "specimens": [
+      "Square-1",
+      "Cube21"
+    ],
+    "aliases": [
+      "Cube 21",
+      "Back to Square One"
+    ]
+  },
+  {
+    "id": "pg-trajber-s-octahedron",
+    "article": "cube3.htm",
+    "specimens": [
+      "Trajber Octahedron"
+    ],
+    "aliases": [
+      "Trajber Octahedron"
+    ]
+  }
+]

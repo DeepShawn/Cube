@@ -24,7 +24,7 @@ jobs:
           - { platform: Android-ARM64, runner: ubuntu-24.04, host: linux, target: android, arch: android_arm64_v8a, abi: arm64-v8a }
           - { platform: Android-emulator, runner: ubuntu-24.04, host: linux, target: android, arch: android_x86_64, abi: x86_64 }
           - { platform: Windows-x64, runner: windows-2022, host: windows, target: desktop, arch: win64_msvc2022_64 }
-          - { platform: iOS, runner: macos-26, host: mac, target: ios, arch: ios }
+          - { platform: iOS, runner: macos-15-intel, host: mac, target: ios, arch: ios }
           - { platform: Linux-test, runner: ubuntu-24.04, host: linux, target: desktop, arch: linux_gcc_64 }
     steps:
       - uses: actions/checkout@v4
@@ -134,22 +134,30 @@ jobs:
         shell: bash
         run: |
           mkdir -p packaged Payload
+          # Qt 6.8's official binaries use arm64 for devices and x86_64 for the simulator.
+          # The Intel host runs the x86_64 iPhone runtime directly.
           for sdk in iphoneos iphonesimulator; do
-            "$QT_ROOT_DIR/bin/qt-cmake" -S native -B "build-$sdk" -G Xcode -DCMAKE_OSX_SYSROOT="$sdk" -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED=NO
-            cmake --build "build-$sdk" --config Release --parallel 3 -- -sdk "$sdk" CODE_SIGNING_ALLOWED=NO
+            arch=arm64
+            if [ "$sdk" = iphonesimulator ]; then arch=x86_64; fi
+            "$QT_ROOT_DIR/bin/qt-cmake" -S native -B "build-$sdk" -G Xcode -DCMAKE_OSX_SYSROOT="$sdk" -DCMAKE_OSX_ARCHITECTURES="$arch" -DCMAKE_XCODE_ATTRIBUTE_ONLY_ACTIVE_ARCH=NO -DCMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED=NO
+            cmake --build "build-$sdk" --config Release --parallel 3 -- -sdk "$sdk" ARCHS="$arch" ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO
             app="$(find "build-$sdk" -path '*Release*' -name Cube.app -type d -print -quit)"
             test -d "$app"
+            xcrun lipo -verify_arch "$arch" "$app/Cube"
+            xcrun vtool -show-build "$app/Cube" | tee "packaged/iOS-$sdk-build-platform.txt"
             if [ "$sdk" = "iphoneos" ]; then
               cp -R "$app" Payload/Cube.app
               ditto -c -k --keepParent Payload packaged/Cube-iOS-unsigned.ipa
             else
+              grep -Eq 'platform[[:space:]]+IOSSIMULATOR' packaged/iOS-iphonesimulator-build-platform.txt
               ditto -c -k --keepParent "$app" packaged/Cube-iOS-simulator.zip
-              device="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for devices in json.load(sys.stdin)["devices"].values() for d in devices if d["name"].startswith("iPhone")))' )"
+              device="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for runtime,devices in reversed(list(json.load(sys.stdin)["devices"].items())) if ".iOS-" in runtime for d in devices if d["name"].startswith("iPhone")))' )"
               xcrun simctl boot "$device" || true
               xcrun simctl bootstatus "$device" -b
               xcrun simctl install "$device" "$app"
               xcrun simctl launch "$device" io.github.deepshawn.cube
-              sleep 3
+              sleep 5
+              xcrun simctl spawn "$device" launchctl list | awk '$1 ~ /^[0-9]+$/ && /io.github.deepshawn.cube/ { found=1 } END { exit !found }'
               xcrun simctl io "$device" screenshot packaged/iOS-simulator-initial.png
             fi
           done
