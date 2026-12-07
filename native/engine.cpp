@@ -13,15 +13,25 @@ QJSValue checked(QJSValue result) {
     return result;
 }
 }
-Rules::Rules(bool withTables) {
-    checked(engine.evaluate(resource("rules.js"), "rules.js"));
-    api=engine.globalObject().property("CubeRules");
+Rules::Rules(bool withTables):needsTables(withTables){initialize();}
+void Rules::initialize(){
+    api=QJSValue();engine=std::make_unique<QJSEngine>();seeded=false;loaded.clear();
+    checked(engine->evaluate(resource("rules.js"), "rules.js"));
+    api=engine->globalObject().property("CubeRules");
     checked(api.property("registerIndex").call({QJSValue(resource("index.json"))}));
-    if (withTables) checked(api.property("seedTables").call({QJSValue(resource("tables.json"))}));
+
 }
 QVariant Rules::call(const QString& op,const QString& id,const QStringList& args) {
-    if(id.startsWith("pg-")&&!loaded.contains(id)){
-        checked(api.property("registerModel").call({QJSValue(resource(id+".json"))}));loaded.insert(id);
+    // Each worker uses one model. The foreground engine can switch large
+    // models repeatedly, so release the previous model's heap as a unit.
+    if(!loaded.isEmpty()&&!id.isEmpty()&&loaded!=id)initialize();
+    if(id.startsWith("pg-")&&loaded!=id){
+        checked(api.property("registerModel").call({QJSValue(resource(id+".json"))}));loaded=id;
+    }
+    const bool hasTraces=args.size()>3&&!args[2].isEmpty()&&!args[3].isEmpty();
+    const bool usesCubeTables=id=="333"||id=="222"||id=="mirror"||id=="picture"||(id.startsWith("pg-")&&!hasTraces);
+    if(needsTables&&!seeded&&op=="solve"&&usesCubeTables){
+        checked(api.property("seedTables").call({QJSValue(resource("tables.json"))}));seeded=true;
     }
     QJSValueList list{QJSValue(op),QJSValue(id)};
     for (const auto& value:args) list.append(QJSValue(value));

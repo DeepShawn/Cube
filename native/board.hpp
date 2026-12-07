@@ -8,10 +8,11 @@
 class Board final : public QWidget {
     QString puzzle, state;
     QStringList faces;
+    std::function<QVariantList(const QString&)> loadPictureTiles;
     int faceSize=9;
     QList<QPainterPath> tiles;
     QImage glass;
-    QVariantList polygons;
+    QVariantList polygons, pictureTiles;
     QStringList palette;
     QStringList modelFaces;
     QVariantMap dimensions;
@@ -31,7 +32,7 @@ protected:
     void wheelEvent(QWheelEvent *) override;
     void resizeEvent(QResizeEvent *) override;
 public:
-    Board();
+    explicit Board(std::function<QVariantList(const QString&)> reader);
     std::function<void(int)> selectTile;
     std::function<void(QString)> turn;
     void configure(QString id, const QVariantMap& definition);

@@ -45,6 +45,7 @@
 #include <QtConcurrent>
 #include <QElapsedTimer>
 #include "board.hpp"
+#include "collection.hpp"
 #include "engine.hpp"
 #include "paint.hpp"
 #include "liquid-style.hpp"
@@ -53,47 +54,6 @@ namespace {
 QString formatTime(qint64 ms) {
     return QString("%1:%2.%3").arg(ms/60000).arg(ms/1000%60,2,10,QChar('0')).arg(ms%1000/10,2,10,QChar('0'));
 }
-class GlassAction final : public QPushButton {
-    QVariantAnimation pulse;
-    qreal amount=0;
-    QImage surface;
-    double lightAngle=-0.785398;
-    bool hovering=false;
-protected:
-    void paintEvent(QPaintEvent*) override {
-        QPainter p(this); p.setRenderHint(QPainter::Antialiasing);
-        // liquid-glass GlassLayer grows to 1.04 on hover, 1.08 on press,
-        // capped at six pixels. The native impact and label remain accessible.
-        QRectF body=QRectF(rect()).adjusted(4,3,-4,-3);
-        const double dx=std::min(3.,body.width()*.04*amount),dy=std::min(3.,body.height()*.04*amount);
-        body.adjust(-dx,-dy,dx,dy);
-        if(surface.size()!=size()&&width()>0&&height()>0){
-            liquidui::Paint optics;optics.begin(width(),height(),1,liquidui::rgb(0xedf3ef));
-            const liquidui::Rect canvas{0,0,float(width()),float(height())};
-            optics.gradient(canvas,9,115,{{liquidui::rgb(0xb9dbca),0},{liquidui::rgb(0xe4eaf5),1}});
-            optics.glass(canvas.inset(1,1),canvas.h/2,liquidui::rgb(0xffffff,.23f),3,9,1.05f,.12f,1,.36f,1.35f,1,float(lightAngle));
-            surface=QImage(reinterpret_cast<const uchar*>(optics.pixels()),width(),height(),QImage::Format_ARGB32).copy();
-        }
-        QPainterPath clip;clip.addRoundedRect(body,body.height()/2,body.height()/2);p.setClipPath(clip);p.drawImage(body,surface);
-        p.setClipping(false);p.setBrush(Qt::NoBrush);p.setPen(QPen(hasFocus()?QColor("#367e6a"):QColor("#a4c3b6"),hasFocus()?2:1));p.drawRoundedRect(body,body.height()/2,body.height()/2);
-        p.setPen(isEnabled()?QColor("#183c31"):QColor("#87958e"));p.drawText(rect(),Qt::AlignCenter,text());
-    }
-    void enterEvent(QEnterEvent* e) override {QPushButton::enterEvent(e);hovering=true;animate(.5);}
-    void leaveEvent(QEvent* e) override {QPushButton::leaveEvent(e);hovering=false;if(!isDown())animate(0);}
-    void mousePressEvent(QMouseEvent* e) override {
-        const QPointF delta=e->position()-rect().center();lightAngle=std::round(std::atan2(delta.y(),delta.x())*360/3.141592653589793)*3.141592653589793/360;
-        surface={};QPushButton::mousePressEvent(e);
-    }
-    void animate(qreal to){pulse.stop();pulse.setStartValue(amount);pulse.setEndValue(to);pulse.start();}
-public:
-    explicit GlassAction(const QString &text):QPushButton(text) {
-        setMinimumSize(26,38);setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Fixed);
-        pulse.setDuration(250);pulse.setEasingCurve(QEasingCurve::OutCubic);
-        connect(&pulse,&QVariantAnimation::valueChanged,this,[this](const QVariant& v){amount=v.toDouble();update();});
-        connect(this,&QPushButton::pressed,this,[this]{animate(1);});
-        connect(this,&QPushButton::released,this,[this]{animate(hovering?.5:0);});
-    }
-};
 QLabel* label(const QString &text) {auto *l=new QLabel(text);l->setWordWrap(true);l->setTextFormat(Qt::PlainText);return l;}
 QPushButton* button(QLayout *row,const QString &s,std::function<void()> fn){
     auto *b=new GlassAction(s); row->addWidget(b);QObject::connect(b,&QPushButton::clicked,b,std::move(fn));return b;
@@ -133,7 +93,7 @@ public:
     std::function<void(QString)> practice;
     explicit Replay(Rules &r):rules(r){
         auto *box=new QVBoxLayout(this);box->setContentsMargins(0,0,0,0);
-        board=new Board;box->addWidget(board);status=label("");box->addWidget(status);
+        board=new Board([this](const QString &s){return rules.call("tiles","picture",{s}).toList();});box->addWidget(board);status=label("");box->addWidget(status);
         auto *buttons=line(box);
         back=button(buttons,"上一步",[this]{timer.stop();if(at>0)--at;refresh();});
         play=button(buttons,"播放",[this]{if(timer.isActive())timer.stop();else if(!moves.isEmpty()){if(at==moves.size())at=0;timer.start();}refresh();});
@@ -259,6 +219,9 @@ class Window final : public QWidget {
         if(id=="mirror"){
             editHint->setText("从当前贴面的内切缝量到银色外表面，选相应的厚度再点格。数字单位为毫米，六个中心固定。");
             playHint->setText("转层会改变轮廓。格上的数字是该银面厚度，左右、上下的块宽由同一实体的相邻面决定。按你的实物可校准七项尺寸。");
+        } else if(id=="picture"){
+            editHint->setText("非中心格按实体面颜色录入，箭头由所属角块或棱块决定。连续点同一中心，箭头每次顺时针转 90°。正对每个面读取箭头。");
+            playHint->setText("转面时观察面片的箭头。复原需每一面颜色一致，而且六个中心的箭头都指向面图正上方。");
         } else if(id=="band222"){playHint->setText("A、B 代表两条捆绑组。会切开任一组的层禁止转动；先移动其他自由层。");}
         else if(id=="gearshift"){playHint->setText("八个角分别有 8 或 5 个齿。A 转动整体，其余字母代表拉开并只拨一侧。");editHint->setText("按角位逐个录齿位。大齿轮 0–7，小齿轮 0–4；0 表示与复原标记对齐。");}
         for(int i=0;i<faces.size();++i){
@@ -316,7 +279,7 @@ class Window final : public QWidget {
         const auto path=write?QFileDialog::getSaveFileName(this,"导出成绩","cube-scores.json","JSON (*.json)"):QFileDialog::getOpenFileName(this,"导入成绩",{},"JSON (*.json)");
         if(path.isEmpty())return;
         auto rows=db.value("scores").toList();
-        if(write){QSaveFile file(path);if(!file.open(QIODevice::WriteOnly)){stats->setText(file.errorString());return;}
+        if(write){QSaveFile file(path);if(path.startsWith("content://"))file.setDirectWriteFallback(true);if(!file.open(QIODevice::WriteOnly)){stats->setText(file.errorString());return;}
             auto bytes=QJsonDocument::fromVariant(QVariantMap{{"version",1},{"records",rows}}).toJson();
             if(file.write(bytes)!=bytes.size()||!file.commit()){stats->setText("成绩文件写入失败。");return;}stats->setText("已导出 "+QString::number(rows.size())+" 条成绩。");return;}
         QFile file(path);if(!file.open(QIODevice::ReadOnly)){stats->setText(file.errorString());return;}
@@ -338,7 +301,7 @@ class Window final : public QWidget {
         solveMessage->setText("正在本机计算…");answer->hide();
         cancellation=std::make_shared<Cancellation>();
         worker->setFuture(QtConcurrent::run([model=id,start=a,target=b,ta=traceA,tb=traceB,limit=budget->currentData().toString(),token=cancellation]{
-            try{Rules background(model=="333"||model=="222"||model=="mirror"||model.startsWith("pg-"));ActiveRules active(token,background);return Result{Rules::strings(background.call("solve",model,{start,target,ta,tb,limit})),{}};}
+            try{Rules background(model=="333"||model=="222"||model=="mirror"||model=="picture"||model.startsWith("pg-"));ActiveRules active(token,background);return Result{Rules::strings(background.call("solve",model,{start,target,ta,tb,limit})),{}};}
             catch(const std::exception &e){return Result{{},QString::fromUtf8(e.what())};}
         }));
     }
@@ -366,7 +329,7 @@ class Window final : public QWidget {
         layout.addWidget(&list);layout.addWidget(&body);connect(&list,&QComboBox::currentTextChanged,&dlg,[&]{open();});open();dlg.exec();
     }
     void buildPlay(){
-        auto *box=tab(tabs,"练习");playStatus=label("");box->addWidget(playStatus);playBoard=new Board;box->addWidget(playBoard);
+        auto *box=tab(tabs,"练习");playStatus=label("");box->addWidget(playStatus);playBoard=new Board([this](const QString &s){return rules.call("tiles","picture",{s}).toList();});box->addWidget(playBoard);
         playBoard->turn=[this](QString m){onTurn(m);};playHint=label("");box->addWidget(playHint);calibrate=button(box,"校准镜面尺寸",[this]{calibrateMirror();});
         pinControls=new QWidget;auto *pinBox=new QVBoxLayout(pinControls);pinBox->setContentsMargins(0,0,0,0);auto *pinRow=line(pinBox);
         for(auto name:QStringList{"UL","UR","DL","DR"}){auto *pin=new QCheckBox(name);pins<<pin;pinRow->addWidget(pin);}
@@ -385,8 +348,8 @@ class Window final : public QWidget {
     }
     void buildSolve(){
         auto*box=tab(tabs,"点色求解");auto*r=line(box);targetChoice=new QComboBox;targetChoice->addItems({"起点 A","目标 B"});colors=new QComboBox;r->addWidget(targetChoice);r->addWidget(colors);
-        editHint=label("");box->addWidget(editHint);editBoard=new Board;box->addWidget(editBoard);
-        editBoard->selectTile=[this](int i){if((id=="333"||id=="mirror")&&i%9==4)return;auto &s=targetChoice->currentIndex()?b:a;const auto ink=colors->currentData().toString();if(i>=0&&i<s.size()&&!ink.isEmpty()){if(id=="clock"||id=="sq1")s=rules.call("edit",id,{s,QString::number(i),QString::number(ink.front().unicode()-65)}).toString();else s[i]=ink.front();
+        editHint=label("");box->addWidget(editHint);editBoard=new Board([this](const QString &s){return rules.call("tiles","picture",{s}).toList();});box->addWidget(editBoard);
+        editBoard->selectTile=[this](int i){if((id=="333"||id=="mirror")&&i%9==4)return;auto &s=targetChoice->currentIndex()?b:a;const auto ink=colors->currentData().toString();if(i>=0&&i<s.size()&&!ink.isEmpty()){if(id=="clock"||id=="sq1")s=rules.call("edit",id,{s,QString::number(i),QString::number(ink.front().unicode()-65)}).toString();else if(id=="picture" && i%9==4){const int center=54+i/9;s[center]=QChar('0'+(s[center].digitValue()+1)%4);}else s[i]=ink.front();
             (targetChoice->currentIndex()?traceB:traceA).clear();edited();}};
         connect(targetChoice,&QComboBox::currentIndexChanged,this,[this]{drawEdit();});
         auto*c=line(box);button(c,"用练习局面",[this]{(targetChoice->currentIndex()?b:a)=state;(targetChoice->currentIndex()?traceB:traceA)=currentTrace();edited();});button(c,"重置所选",[this]{(targetChoice->currentIndex()?b:a)=solved;(targetChoice->currentIndex()?traceB:traceA)="[]";edited();});button(c,"复制 A 到 B",[this]{b=a;traceB=traceA;edited();});
@@ -422,8 +385,12 @@ public:
         resize(390,844);show();
         const bool save=!folder.isEmpty();
         if(save && !QDir().mkpath(folder))return false;
+        Collection referenceCheck(this);if(!referenceCheck.selfTest())return false;
+        if(save){referenceCheck.resize(375,620);referenceCheck.show();QApplication::processEvents();
+            if(!referenceCheck.grab().save(QDir(folder).filePath("collection-search.png")))return false;
+            referenceCheck.reject();}
         auto snapshot=[&](const QString &name){QApplication::processEvents();return !save||grab().save(QDir(folder).filePath(name+".png"));};
-        for(const auto &model:QStringList{"333","222","pyram","clock","sq1","mirror","band222","gearshift"}){
+        for(const auto &model:QStringList{"333","222","pyram","clock","sq1","mirror","band222","gearshift","picture"}){
             const int i=catalog->findData(model);if(i<0)return false;catalog->setCurrentIndex(i);QApplication::processEvents();
             if(lessons.isEmpty()||!snapshot(model+"-practice"))return false;
             for(auto *scroll:findChildren<QScrollArea*>())if(scroll->isVisible()&&scroll->widget()->width()>scroll->viewport()->width()+1)return false;
@@ -443,7 +410,11 @@ public:
     Window(){
         setWindowTitle("Cube · 魔方练习台");auto *root=new QVBoxLayout(this);root->setContentsMargins(8,8,8,8);
         catalog=new QComboBox;for(const auto &v:rules.call("catalog").toList()){auto e=v.toMap();builtinIds<<e["id"].toString();catalog->addItem(e["name"].toString(),e["id"]);}
-        auto *bar=line(root);bar->addWidget(catalog,1);auto *about=new QToolButton;about->setText("ⓘ");about->setAccessibleName("开源组件与许可");bar->addWidget(about);connect(about,&QToolButton::clicked,this,[this]{notices();});tabs=new QTabWidget;root->addWidget(tabs);buildPlay();buildLearn();buildSolve();buildTime();
+        auto *bar=line(root);bar->addWidget(catalog,1);auto *library=new GlassAction("收藏资料");library->setFixedWidth(80);bar->addWidget(library);
+        connect(library,&QPushButton::clicked,this,[this]{Collection dialog(this);if(dialog.exec()==QDialog::Accepted){
+            const int i=catalog->findData(dialog.selectedModel());if(i>=0){catalog->setCurrentIndex(i);tabs->setCurrentIndex(0);}
+        }});
+        auto *about=new QToolButton;about->setText("ⓘ");about->setAccessibleName("开源组件与许可");bar->addWidget(about);connect(about,&QToolButton::clicked,this,[this]{notices();});tabs=new QTabWidget;root->addWidget(tabs);buildPlay();buildLearn();buildSolve();buildTime();
         connect(catalog,&QComboBox::currentIndexChanged,this,[this]{loadModel();});
         connect(tabs,&QTabWidget::currentChanged,this,[this](int index){if(index!=1)lessonReplay->stop();if(index!=2)answer->stop();});
         for(auto *combo:findChildren<QComboBox*>()){

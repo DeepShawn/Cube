@@ -15,9 +15,14 @@ export function apply(model,state,[face,power]) {
   return out;
 }
 export function applyAll(model,state,moves) {
-  if(!moves.length)return state;
-  const out=state.slice(),buffer=[];
-  for(const [face,power] of moves){
+  return applyRange(model,state,moves,0,moves.length);
+}
+export function applyRange(model,state,moves,from,to) {
+  if(from===to)return state;
+  const out=state.slice(),buffer=[],direction=to>from?1:-1;
+  for(let step=from;step!==to;step+=direction){
+    const [face,originalPower]=moves[direction>0?step:step-1];
+    const power=direction*originalPower;
     const cycles=model.turns[face];
     if(!cycles || !Number.isInteger(power))throw Error('此型号没有该转动。');
     for(const cycle of cycles){

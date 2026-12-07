@@ -36,6 +36,8 @@ jobs:
       contents: write
       pages: write
       id-token: write
+    outputs:
+      artifact: ${{ steps.pages-name.outputs.name }}
     concurrency:
       group: cube-pages
       cancel-in-progress: false
@@ -51,6 +53,7 @@ jobs:
           set -euo pipefail
           test -s web-release/dist/index.html
           cp web-release/portable/Cube.html web-release/dist/Cube.html
+          python -c "import json, os; from pathlib import Path; root=Path('web-release/dist'); (root/'release.json').write_text(json.dumps(dict(repository=os.environ['GITHUB_REPOSITORY'],commit=os.environ['GITHUB_SHA'],offline='Cube.html'))+'\n')"
           touch web-release/dist/.nojekyll
           export GIT_INDEX_FILE="$RUNNER_TEMP/cube-pages-index"
           export GIT_WORK_TREE="$GITHUB_WORKSPACE/web-release/dist"
@@ -67,11 +70,24 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           publish=$(git commit-tree "$tree" "${parents[@]}" -m "Publish Cube from $GITHUB_SHA")
           git push origin "$publish:refs/heads/gh-pages"
+      - id: pages-name
+        run: echo "name=cube-pages-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-pages-artifact@v3
         with:
+          name: ${{ steps.pages-name.outputs.name }}
           path: web-release/dist
-      - name: Deploy the verified site to GitHub Pages
-        uses: actions/deploy-pages@v4
+  deploy:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: https://deepshawn.github.io/Cube/
+    steps:
+      - name: Deploy the verified site to GitHub Pages
+        uses: actions/deploy-pages@v4
+        with:
+          artifact_name: ${{ needs.publish.outputs.artifact }}

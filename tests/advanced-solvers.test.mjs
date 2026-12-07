@@ -18,7 +18,7 @@ function seededMoves(m,seed,length) {
 }
 const plainApply=(m,state,word)=>word.reduce((s,move)=>apply(m,s,move),state);
 test('独立贴色的所有标准高阶型号均可构造到指定目标，并回放全部贴纸',()=>{
-  for(const n of [4,5,6,7,8,9,10,11,12,13,20,30,40]) {
+  for(let n=4; n<=40; n++) {
     const m=model('pg-'+[n,n,n].join('x'));
     const a=plainApply(m,m.solved,seededMoves(m,271+n,19));
     const b=plainApply(m,m.solved,seededMoves(m,13281+n,21));

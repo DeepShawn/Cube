@@ -73,6 +73,8 @@ function neighbour(cells, from, dx, dy) {
 export default function Board({ model, state, paint, face = -1 }) {
   const ref = useRef(null),
     transform = useRef(null),
+    lastPaint = useRef(null),
+    redraw = useRef(null),
     description = useId();
   const [focused, setFocused] = useState(false),
     [index, setIndex] = useState(null);
@@ -86,8 +88,15 @@ export default function Board({ model, state, paint, face = -1 }) {
       const { width: w, height: h } = canvas.getBoundingClientRect();
       if (!w || !h || !cells.length) return;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = w * dpr;
-      canvas.height = h * dpr;
+      const pixelWidth = Math.floor(w * dpr), pixelHeight = Math.floor(h * dpr);
+      const highlight = paint && focused && selected ? selected.i : -1;
+      const previous = lastPaint.current;
+      const full = !previous || previous.geometry !== geometry ||
+        previous.w !== w || previous.h !== h || previous.dpr !== dpr ||
+        previous.highlight !== highlight;
+      if (!full && previous.state === state) return;
+      if (canvas.width !== pixelWidth) canvas.width = pixelWidth;
+      if (canvas.height !== pixelHeight) canvas.height = pixelHeight;
       const scale = Math.min(
           (w - 12) / (right - left),
           (h - 12) / (bottom - top),
@@ -95,6 +104,9 @@ export default function Board({ model, state, paint, face = -1 }) {
         ox = (w - (right - left) * scale) / 2 - left * scale,
         oy = (h - (bottom - top) * scale) / 2 - top * scale;
       const ctx = canvas.getContext("2d");
+      // A clean bitmap makes undo exactly reproducible at antialiased boundaries.
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
       ctx.setTransform(scale * dpr, 0, 0, scale * dpr, ox * dpr, oy * dpr);
       ctx.lineWidth = Math.min(1.1, 0.85 / scale);
       ctx.strokeStyle = "#203028";
@@ -104,7 +116,7 @@ export default function Board({ model, state, paint, face = -1 }) {
         ctx.fill();
         ctx.stroke();
       }
-      if (paint && focused && selected) {
+      if (highlight >= 0) {
         polygonPath(ctx, selected.polygon);
         ctx.lineJoin = "round";
         ctx.strokeStyle = "#fff";
@@ -115,12 +127,16 @@ export default function Board({ model, state, paint, face = -1 }) {
         ctx.stroke();
       }
       transform.current = { scale, ox, oy };
+      lastPaint.current = { geometry, w, h, dpr, highlight, state };
     }
-    const observer = new ResizeObserver(draw);
-    observer.observe(canvas);
+    redraw.current = draw;
     draw();
-    return () => observer.disconnect();
   }, [geometry, model, state, !!paint, focused, selected]);
+  useEffect(() => {
+    const observer = new ResizeObserver(() => redraw.current?.());
+    observer.observe(ref.current);
+    return () => observer.disconnect();
+  }, []);
   function pointer(e) {
     if (!paint || !transform.current) return;
     const { scale, ox, oy } = transform.current,

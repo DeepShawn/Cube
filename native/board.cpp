@@ -13,7 +13,35 @@
 #include <algorithm>
 #include "paint.hpp"
 
-Board::Board() {
+namespace {
+// Face-sized illustrations use the same 300-by-300 source coordinates as the
+// Web puzzle. Each moving tile takes the appropriate one-ninth crop.
+const QList<QPainterPath>& pictureArt(){
+    static const QList<QPainterPath> paths=[]{
+        QList<QPainterPath> v(6);
+        auto line=[](QPainterPath &p,std::initializer_list<QPointF> points){
+            auto it=points.begin();p.moveTo(*it++);while(it!=points.end())p.lineTo(*it++);
+        };
+        line(v[0],{{0,76},{64,10},{100,48},{146,0},{240,92},{300,28}});
+        line(v[0],{{0,221},{96,114},{152,173},{202,118},{300,213}});
+        line(v[1],{{-20,255},{80,155},{130,205},{235,100},{271,136},{325,82}});
+        line(v[1],{{-20,168},{100,48},{157,105},{260,2}});
+        v[2].moveTo(-5,240);v[2].quadTo(65,166,130,222);v[2].quadTo(195,278,310,159);
+        v[2].moveTo(-10,179);v[2].quadTo(85,54,160,129);v[2].quadTo(235,204,312,44);
+        line(v[3],{{-10,220},{99,88},{153,160},{204,77},{315,205}});
+        line(v[3],{{0,273},{86,186},{144,236},{228,155},{309,236}});
+        v[4].moveTo(-4,247);v[4].cubicTo(79,247,143,147,154,41);
+        v[4].cubicTo(251,87,211,181,147,193);v[4].quadTo(85,219,-4,247);
+        v[4].moveTo(28,129);v[4].cubicTo(67,138,104,110,129,70);
+        v[5].moveTo(-5,186);v[5].quadTo(74,93,136,168);v[5].quadTo(198,243,304,89);
+        v[5].moveTo(-5,241);v[5].quadTo(84,145,162,220);v[5].quadTo(240,295,310,158);
+        line(v[5],{{19,62},{59,22},{105,62}});return v;
+    }();
+    return paths;
+}
+}
+
+Board::Board(std::function<QVariantList(const QString&)> reader) : loadPictureTiles(std::move(reader)) {
     tools=new QWidget(this);
     auto *row=new QHBoxLayout(tools);row->setContentsMargins(0,0,0,0);row->setSpacing(1);
     for(const auto &entry:QList<QPair<QString,double>>{{"＋",2},{"−",.5},{"↺",0}}){
@@ -37,7 +65,12 @@ void Board::configure(QString id,const QVariantMap& def) {
     puzzle=id; faces=def["faces"].toStringList(); faceSize=def["size"].toInt();
     dimensions=def["dimensions"].toMap();palette=def["palette"].toStringList();polygons=def["polygons"].toList();modelFaces=def["touchTurns"].toStringList();zoom=1;offset={};rebuild();update();
 }
-void Board::showState(QString next) { state=next;if(puzzle=="mirror")rebuild();update(); }
+void Board::showState(QString next) {
+    state=std::move(next);
+    if(puzzle=="mirror")rebuild();
+    pictureTiles=puzzle=="picture"&&state.size()==60?loadPictureTiles(state):QVariantList{};
+    update();
+}
 void Board::resizeEvent(QResizeEvent* e) {
     QWidget::resizeEvent(e);tools->move(std::max(0,width()-tools->width()-3),3);glass={};rebuild();
 }
@@ -194,6 +227,21 @@ void Board::paintEvent(QPaintEvent*) {
     }
     for(int i=0;i<tiles.size() && i<state.size();++i){
         p.setPen(QPen(QColor("#38433f"),polygons.isEmpty()?.9:.45/zoom)); p.setBrush(palette.isEmpty()?(puzzle=="pyram"&&state[i]=='L'?QColor("#537fcd"):color(state[i])):QColor(palette.value(state[i].unicode()-65)));p.drawPath(tiles[i]);
+        if (puzzle=="picture" && i<pictureTiles.size() && pictureTiles[i].toInt()>=0) {
+            const auto rect=tiles[i].boundingRect();
+            const double unit=std::min(rect.width(),rect.height());
+            const int value=pictureTiles[i].toInt(), home=value/4;
+            p.save();p.setClipPath(tiles[i],Qt::IntersectClip);p.translate(rect.center());p.rotate(90*(value%4));
+            p.save();p.scale(unit/100.,unit/100.);p.translate(-50-100*(home%3),-50-100*((home%9)/3));
+            p.setBrush(Qt::NoBrush);
+            p.setPen(QPen(QColor(23,41,46,137),11,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
+            p.drawPath(pictureArt().at(home/9));
+            p.setPen(QPen(QColor(255,255,255,163),3));p.drawPath(pictureArt().at(home/9));p.restore();
+            p.setPen(QPen(QColor("#15292a"),std::max(.8,unit*.09),Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
+            p.drawLine(QPointF(0,unit*.24),QPointF(0,-unit*.24));
+            QPolygonF head;head<<QPointF(-unit*.16,-unit*.06)<<QPointF(0,-unit*.24)<<QPointF(unit*.16,-unit*.06);p.drawPolyline(head);
+            p.restore();
+        }
         if(!bandMarks.value(i).isEmpty()){
             p.setPen(QColor("#122f27"));p.drawText(tiles[i].boundingRect(),Qt::AlignCenter,bandMarks[i]);
         }

@@ -1,7 +1,9 @@
 import generated from './registry.json';
 import referenceList from './references.json';
+import collection from './collection.json';
 import { featured } from './definitions.js';
 export const models=[...featured,
+  {id:'picture',name:'图案三阶魔方',en:'Picture Cube / Supercube',family:'图案与方向'},
   {id:'band222',name:'双联块捆绑二阶',en:'Bandaged 2×2×2',family:'捆绑'},
   {id:'gearshift',name:'变速齿轮魔方',en:'Gear Shift',family:'齿轮'},
   {id:'mirror',name:'三阶镜面魔方',en:'Mirror Blocks / Bump Cube',family:'形改'},
@@ -27,17 +29,35 @@ const namedAliases={
   'band222':['Bandaged 2×2×2','双联块二阶','捆绑二阶'],
   'gearshift':['Gear Shift',"Meffert's Gear Shift",'变速齿轮'],
   'clock':["Rubik's Clock"],'sq1':['Square 1 / Cube 21','Square-1','Cube 21'],
+  'picture':['Picture Cube','Supercube','Super Cube','方向中心三阶','图案魔方'],
   'mirror':['Mirror Blocks','Bump Cube'],'pg-mastermorphix':['Mastermorphix'],
 };
 const lookup=new Map();
 for(const m of models)for(const name of [m.name,m.en,...(namedAliases[m.id]||[])])lookup.set(normalizeName(name),m.id);
-export const references=referenceList.map(([name,path,family])=>{
+const jaap='https://www.jaapsch.net/puzzles/';
+const photoRoot=jaap+'images/collection/big/';
+const indexedReferences=new Map();
+function modelFor(name) {
   const exact=lookup.get(normalizeName(name));
+  if(exact)return exact;
   const rect=name.match(/^(\d+)×(\d+)×(\d+)$/);
-  const cuboid=rect?'pg-cuboid-'+rect.slice(1).map(Number).sort((a,b)=>a-b).join('x'):undefined;
-  const id=exact || (cuboid&&byId.has(cuboid)?cuboid:undefined);
-  return {name,family,source:'https://www.jaapsch.net/puzzles/'+path,id};
-});
+  if(rect){
+    const id='pg-cuboid-'+rect.slice(1).map(Number).sort((a,b)=>a-b).join('x');
+    if(byId.has(id))return id;
+  }
+}
+for(const [name,path,family] of referenceList){
+  if(/^\(\d+\)$/.test(name))continue;
+  indexedReferences.set(normalizeName(name),{name,family,source:jaap+path,id:modelFor(name),photos:[]});
+}
+for(const {name,article,photos} of collection){
+  const key=normalizeName(name);
+  const existing=indexedReferences.get(key);
+  const links=photos.map(file=>photoRoot+file);
+  if(existing)existing.photos.push(...links);
+  else indexedReferences.set(key,{name,family:'实物收藏',source:article?jaap+article:links[0],id:modelFor(name),photos:links});
+}
+export const references=[...indexedReferences.values()];
 const searchIndex=new Map(models.map(m=>[m.id,[m.name,m.en,...(namedAliases[m.id]||[]),
   ...references.filter(r=>r.id===m.id).map(r=>r.name)].map(normalizeName)]));
 export function matchesModel(model,query){

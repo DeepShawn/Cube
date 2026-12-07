@@ -2,6 +2,7 @@
 import Cube from 'cubejs'
 import {MIRROR_LESSONS} from '../src/mirror/lessons.js'
 import {calibrationError} from '../src/mirror/geometry.js'
+import {picture} from './picture.js'
 import {mechanics} from './mechanical.js'
 import {buildCatalogCourses} from '../src/catalog/courses.js'
 import {special} from './special.js'
@@ -16,7 +17,7 @@ const getPuzzle = id => id==='222' ? {...pocket,lessons:pocketLessons} : {...pyr
 let catalog = []
 const models = new Map()
 export function registerIndex(json) { catalog=JSON.parse(json) }
-export function registerModel(json) { const model=JSON.parse(json);models.set(model.id,model) }
+export function registerModel(json) { const model=JSON.parse(json);models.clear();models.set(model.id,model) }
 const encode = state => state.map(n=>String.fromCharCode(65+n)).join('')
 const decode = state => state.split('').map(c=>c.charCodeAt(0)-65)
 function token([face,power]) { return face+(power===1?'':power===-1?"'":(power<0?'^-':'^')+Math.abs(power)) }
@@ -49,8 +50,8 @@ function geometry(op,id,args) {
 import { liftPocket } from '../src/puzzles/pocket.js'
 import { solvePyraminx } from '../src/puzzles/pyraminx-search.js'
 
-const ids = ['333', '222', 'pyram', 'clock', 'sq1','mirror','band222','gearshift']
-const names = { '333': '三阶魔方', '222': '二阶魔方', pyram: '金字塔魔方', clock:'魔表', sq1:'Square-1',mirror:'镜面魔方',band222:'双联块捆绑二阶',gearshift:'变速齿轮魔方' }
+const ids = ['333', '222', 'pyram', 'clock', 'sq1','mirror','band222','gearshift','picture']
+const names = { '333': '三阶魔方', '222': '二阶魔方', pyram: '金字塔魔方', clock:'魔表', sq1:'Square-1',mirror:'镜面魔方',band222:'双联块捆绑二阶',gearshift:'变速齿轮魔方', picture:'图案三阶' }
 function definition(id) {
   return id === '333'
     ? { faceOrder: [...FACES], faceSize: 9, solved: SOLVED, turns: Object.fromEntries([...FACES].flatMap(f => [f,f+"'",f+'2']).map(m=>[m,true])) }
@@ -88,6 +89,7 @@ export function invoke(op,id,...args) {
     if(op==='calibrate')return calibrationError(JSON.parse(args[0]))||''
     return invoke(op,'333',...args)
   }
+  if(id==='picture')return picture(op,args)
   if(id==='gearshift'||id==='band222')return mechanics(id,op,args)
   if(id==='clock'||id==='sq1')return special(id,op,args)
   if(id.startsWith('pg-')) return geometry(op,id,args)

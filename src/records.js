@@ -45,7 +45,7 @@ export async function importRecords(entries) {
         r.ms < 0 ||
         !Number.isFinite(r.at) ||
         typeof r.scramble !== "string" ||
-        typeof r.puzzle !== "string" || !/^(?:222|333|mirror|band222|gearshift|pyram|clock|sq1|pg-[a-z0-9-]{1,85})$/.test(r.puzzle),
+        typeof r.puzzle !== "string" || !/^(?:222|333|picture|mirror|band222|gearshift|pyram|clock|sq1|pg-[a-z0-9-]{1,85})$/.test(r.puzzle),
     )
   )
     throw Error("文件含有无法识别的魔方成绩。");

@@ -42,3 +42,13 @@ for(const file of await readdir(resolve(root,'public/models'))){
 }
 
 for(const file of await readdir(resolve(root,'native/licenses')))await copyFile(resolve(root,'native/licenses',file),resolve(dest,file))
+
+// Resolve the same normalized aliases, model IDs and original-host links as Web.
+// Generate the display index on the build host to keep native startup inexpensive.
+const referenceBuild=await build({root,configFile:false,logLevel:'warn',publicDir:false,
+  build:{write:false,minify:false,lib:{entry:resolve(root,'src/catalog/library.js'),formats:['es']}}
+})
+const output=(Array.isArray(referenceBuild)?referenceBuild[0]:referenceBuild).output
+const module=await import('data:text/javascript;base64,'+Buffer.from(output.find(x=>x.type==='chunk').code).toString('base64'))
+await writeFile(resolve(dest,'reference-index.json'),JSON.stringify(module.references))
+for(const file of ['references.json','collection.json'])await copyFile(resolve(root,'src/catalog',file),resolve(dest,file))
