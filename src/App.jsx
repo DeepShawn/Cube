@@ -8,6 +8,7 @@ import Solver from "./Solver.jsx";
 import { PhysicalTimer, Scores, useElapsed } from "./Timing.jsx";
 import { allRecords, formatTime, saveRecord } from "./records.js";
 import PuzzleWorkbench from "./puzzles/PuzzleWorkbench.jsx";
+import PictureWorkbench from './picture/PictureWorkbench.jsx';
 import CatalogWorkbench from "./catalog/Workbench.jsx";
 import {MirrorMode} from "./mirror/mode.jsx";
 import Directory from "./catalog/Directory.jsx";
@@ -143,17 +144,25 @@ function App() {
     )
       return;
     let active = true;
-    navigator.serviceWorker
-      .register(import.meta.env.BASE_URL + "sw.js")
-      .then(() => navigator.serviceWorker.ready)
-      .then(() => {
-        if (active) setCache("已可离线使用");
-      })
-      .catch(() => {
-        if (active) setCache("离线缓存未就绪");
-      });
+    let installing;
+    const update = () => {
+      if (!active || !installing) return;
+      if (installing.state === "redundant") setCache("离线缓存未完成，联网重开可重试");
+      if (installing.state === "activated") setCache("已可离线使用");
+    };
+    navigator.serviceWorker.register(import.meta.env.BASE_URL + "sw.js").then(registration => {
+      if (!active) return;
+      if (registration.active) setCache("已可离线使用");
+      else setCache("正在下载离线型号包…");
+      installing = registration.installing || registration.waiting;
+      installing?.addEventListener("statechange", update);
+      update();
+    }).catch(() => {
+      if (active) setCache("离线缓存未就绪");
+    });
     return () => {
       active = false;
+      installing?.removeEventListener("statechange", update);
     };
   }, []);
   async function record(entry) {
@@ -346,6 +355,7 @@ function App() {
         )}
         {tab==="catalog"&&<Directory choose={id=>navigate("play",id)}/>}
         {["222","pyram"].includes(puzzle) && tab!=="time" && tab!=="catalog" && <PuzzleWorkbench key={puzzle} id={puzzle} tab={tab} player={player} onRecord={record} onNavigate={navigate}/>}
+        {puzzle==="picture" && tab!=="time" && tab!=="catalog" && <PictureWorkbench key={puzzle} tab={tab} player={player} onRecord={record} onNavigate={navigate}/>}
         {isMechanical && tab!=="time" && tab!=="catalog" && <MechanicalWorkbench key={puzzle} id={puzzle} tab={tab} player={player} onRecord={record} onNavigate={navigate}/>}
         {isSpecial && tab!=="time" && tab!=="catalog" && <SpecialWorkbench key={puzzle} id={puzzle} tab={tab} player={player} onRecord={record} onNavigate={navigate}/>}
         {isGeometry && tab!=="time" && tab!=="catalog" && (geometry?.id===puzzle?<CatalogWorkbench key={puzzle} model={geometry} row={row} tab={tab} player={player} onRecord={record} onNavigate={navigate}/>:<p role="status">{modelError||"正在打开型号…"}</p>)}
@@ -364,7 +374,7 @@ function App() {
             </div>
           )}
           <div className="work-grid">
-            <PhysicalTimer key={puzzle} puzzle={puzzle} scrambleFactory={isGeometry?async()=>scrambleModel(await loadModel(puzzle),12).map(notation):isMechanical?()=>mechanicalScramble(puzzle):isSpecial?()=>specialScramble(puzzle):puzzle==="mirror"?scramble:undefined}
+            <PhysicalTimer key={puzzle} puzzle={puzzle} scrambleFactory={isGeometry?async()=>scrambleModel(await loadModel(puzzle),12).map(notation):isMechanical?()=>mechanicalScramble(puzzle):isSpecial?()=>specialScramble(puzzle):["mirror","picture"].includes(puzzle)?scramble:undefined}
               player={player}
               record={record}
               visible={tab === "time"}

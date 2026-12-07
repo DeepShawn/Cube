@@ -1,3 +1,4 @@
+import { gzipSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { join, posix } from 'node:path';
@@ -27,6 +28,12 @@ async function listFiles(relative = '') {
   return files.sort();
 }
 const files = await listFiles();
+const modelFiles=files.filter(path=>path.startsWith('models/') && path.endsWith('.json'));
+const shellFiles=files.filter(path=>!modelFiles.includes(path));
+const packedModels=Object.fromEntries(await Promise.all(modelFiles.map(async path=>[path,JSON.parse(await readFile(join(dist,path),'utf8'))])));
+const pack=gzipSync(JSON.stringify(packedModels),{level:9});
+const packName='models-offline-'+createHash('sha256').update(pack).digest('hex').slice(0,16)+'.gz';
+await writeFile(join(dist,packName),pack);
 const hash = createHash('sha256');
 for (const path of files) {
   hash.update(path).update('\0').update(await readFile(join(dist, path))).update('\0');
@@ -41,7 +48,45 @@ const assets = new Set(urls);
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(cacheName);
-    await cache.addAll(urls.map(url => new Request(url, {cache: 'reload'})));
+    const source = path => new URL(path, self.registration.scope).href;
+    async function load(url) {
+      for (let attempt=0; attempt<3; attempt++) {
+        try {
+          const res=await fetch(new Request(url, {cache:'reload'}));
+          if (!res.ok) throw Error(String(res.status));
+          return res;
+        } catch (err) {
+          if (attempt===2) throw err;
+        }
+      }
+    }
+    await Promise.all(${JSON.stringify(shellFiles)}.map(async path=>{
+      const url=source(path);
+      await cache.put(url, await load(url));
+    }));
+    if ('DecompressionStream' in self) {
+      const response=await load(source('${packName}'));
+      const bytes=new Uint8Array(await response.arrayBuffer());
+      // A proxy may have already decoded a response served as Content-Encoding: gzip.
+      const body=bytes[0]===31 && bytes[1]===139
+        ? new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip')) : bytes;
+      const models=await new Response(body).json();
+      for(const path of ${JSON.stringify(modelFiles)}) {
+        if(!Object.hasOwn(models,path))throw Error('Incomplete offline catalogue');
+        await cache.put(source(path),new Response(JSON.stringify(models[path]),{
+          headers:{'Content-Type':'application/json; charset=utf-8'}
+        }));
+      }
+    } else {
+      const pending=${JSON.stringify(modelFiles)}.slice();
+      async function downloadNext(){
+        while (pending.length) {
+          const url=source(pending.shift());
+          await cache.put(url,await load(url));
+        }
+      }
+      await Promise.all(Array.from({length:4},downloadNext));
+    }
   })());
 });
 self.addEventListener('activate', event => {

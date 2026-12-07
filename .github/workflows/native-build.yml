@@ -1,0 +1,188 @@
+name: Native clients
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['scripts/**', 'data/chains/**', 'notices/**', 'native/**', '.github/workflows/native-build.yml', 'src/**', 'public/models/**', 'package*.json', 'vendor/liquid-ui', '.gitmodules']
+  pull_request:
+    paths: ['scripts/**', 'data/chains/**', 'notices/**', 'native/**', '.github/workflows/native-build.yml', 'src/**', 'public/models/**', 'package*.json', 'vendor/liquid-ui', '.gitmodules']
+permissions:
+  contents: read
+concurrency:
+  group: cube-native-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  native:
+    name: ${{ matrix.platform }}
+    permissions:
+      contents: write
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: Android-ARM64, runner: ubuntu-24.04, host: linux, target: android, arch: android_arm64_v8a, abi: arm64-v8a }
+          - { platform: Android-emulator, runner: ubuntu-24.04, host: linux, target: android, arch: android_x86_64, abi: x86_64 }
+          - { platform: Windows-x64, runner: windows-2022, host: windows, target: desktop, arch: win64_msvc2022_64 }
+          - { platform: iOS, runner: macos-15-intel, host: mac, target: ios, arch: ios }
+          - { platform: Linux-test, runner: ubuntu-24.04, host: linux, target: desktop, arch: linux_gcc_64 }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install pillow fonttools brotli
+      - name: Pin the asset-generator Python used by CMake
+        shell: python
+        run: |
+          import os, sys
+          with open(os.environ['GITHUB_ENV'],'a',encoding='utf-8') as out:
+              print('CUBE_ASSET_PYTHON='+sys.executable, file=out)
+      - run: npm ci
+      - run: npm ci --prefix native
+      - run: node native/prepare.mjs
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update -qq && sudo apt-get install -y libgl1-mesa-dev libxkbcommon-dev libfontconfig-dev libegl1-mesa-dev
+      - if: matrix.target == 'android'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - if: matrix.target == 'android'
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+      - if: matrix.target == 'android'
+        shell: bash
+        run: |
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;26.1.10909125"
+          echo "ANDROID_NDK_ROOT=$ANDROID_SDK_ROOT/ndk/26.1.10909125" >> "$GITHUB_ENV"
+      - if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+      - if: matrix.target == 'android'
+        name: Install Qt Android from the architecture-independent repository
+        shell: bash
+        run: |
+          python -m pip install aqtinstall==3.3.0
+          python -m aqt install-qt linux desktop 6.8.3 linux_gcc_64 --outputdir "$RUNNER_TEMP/CubeQt"
+          python -m aqt install-qt all_os android 6.8.3 ${{ matrix.arch }} --outputdir "$RUNNER_TEMP/CubeQt"
+          echo "QT_ROOT_DIR=$RUNNER_TEMP/CubeQt/6.8.3/${{ matrix.arch }}" >> "$GITHUB_ENV"
+          echo "QT_HOST_PATH=$RUNNER_TEMP/CubeQt/6.8.3/gcc_64" >> "$GITHUB_ENV"
+      - if: matrix.target != 'android'
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+          host: ${{ matrix.host }}
+          target: ${{ matrix.target }}
+          arch: ${{ matrix.arch }}
+          cache: true
+      - if: matrix.platform == 'Windows-x64'
+        shell: pwsh
+        run: |
+          cmake -S native -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --parallel 3
+          New-Item -ItemType Directory -Path packaged
+          Copy-Item build/Cube.exe packaged/
+          windeployqt --release --no-translations packaged/Cube.exe
+          $env:QT_QPA_PLATFORM = 'offscreen'
+          $run = Start-Process -FilePath packaged/Cube.exe -ArgumentList '--self-test','--capture-dir','packaged/qa' -Wait -PassThru
+          if ($run.ExitCode -ne 0) { exit $run.ExitCode }
+      - if: matrix.platform == 'Linux-test'
+        run: |
+          cmake -S native -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --parallel 3
+          QT_QPA_PLATFORM=offscreen build/Cube --self-test --capture-dir packaged/qa
+      - if: matrix.target == 'android'
+        shell: bash
+        run: |
+          "$QT_ROOT_DIR/bin/qt-cmake" -S native -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DQT_HOST_PATH="$QT_HOST_PATH" -DANDROID_ABI=${{ matrix.abi }} -DANDROID_PLATFORM=android-28 -DQT_ANDROID_TARGET_SDK_VERSION=35 -DANDROID_SDK_ROOT="$ANDROID_SDK_ROOT" -DANDROID_NDK_ROOT="$ANDROID_NDK_ROOT"
+          cmake --build build --target apk --parallel 3
+          mkdir -p packaged
+          cp "$(find build -name '*.apk' -not -name '*androidTest*' -print -quit)" "packaged/Cube-Android-${{ matrix.abi }}.apk"
+      - if: matrix.platform == 'Android-emulator'
+        name: Enable KVM for Android
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - if: matrix.platform == 'Android-emulator'
+        name: Install and launch offline on an x86_64 emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: |
+            adb install -r packaged/Cube-Android-x86_64.apk
+            adb shell cmd connectivity airplane-mode enable
+            adb shell svc wifi disable
+            adb shell svc data disable
+            adb shell monkey -p io.github.deepshawn.cube -c android.intent.category.LAUNCHER 1
+            sleep 7
+            adb shell pidof io.github.deepshawn.cube
+            adb shell settings get global airplane_mode_on | tr -d '\r' | grep -x 1
+            adb exec-out screencap -p > packaged/Android-offline-initial.png
+            adb logcat -d -b crash > packaged/android-crash-log.txt
+      - if: matrix.target == 'ios'
+        shell: bash
+        run: |
+          mkdir -p packaged Payload
+          # Qt 6.8's official binaries use arm64 for devices and x86_64 for the simulator.
+          # The Intel host runs the x86_64 iPhone runtime directly.
+          for sdk in iphoneos iphonesimulator; do
+            arch=arm64
+            if [ "$sdk" = iphonesimulator ]; then arch=x86_64; fi
+            "$QT_ROOT_DIR/bin/qt-cmake" -S native -B "build-$sdk" -G Xcode -DCMAKE_OSX_SYSROOT="$sdk" -DCMAKE_OSX_ARCHITECTURES="$arch" -DCMAKE_XCODE_ATTRIBUTE_ONLY_ACTIVE_ARCH=NO -DCMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED=NO
+            cmake --build "build-$sdk" --config Release --parallel 3 -- -sdk "$sdk" ARCHS="$arch" ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO
+            app="$(find "build-$sdk" -path '*Release*' -name Cube.app -type d -print -quit)"
+            test -d "$app"
+            xcrun lipo -verify_arch "$arch" "$app/Cube"
+            xcrun vtool -show-build "$app/Cube" | tee "packaged/iOS-$sdk-build-platform.txt"
+            if [ "$sdk" = "iphoneos" ]; then
+              cp -R "$app" Payload/Cube.app
+              ditto -c -k --keepParent Payload packaged/Cube-iOS-unsigned.ipa
+            else
+              grep -Eq 'platform[[:space:]]+IOSSIMULATOR' packaged/iOS-iphonesimulator-build-platform.txt
+              ditto -c -k --keepParent "$app" packaged/Cube-iOS-simulator.zip
+              device="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for runtime,devices in reversed(list(json.load(sys.stdin)["devices"].items())) if ".iOS-" in runtime for d in devices if d["name"].startswith("iPhone")))' )"
+              xcrun simctl boot "$device" || true
+              xcrun simctl bootstatus "$device" -b
+              xcrun simctl install "$device" "$app"
+              xcrun simctl launch "$device" io.github.deepshawn.cube
+              sleep 5
+              xcrun simctl spawn "$device" launchctl list | awk '$1 ~ /^[0-9]+$/ && /io.github.deepshawn.cube/ { found=1 } END { exit !found }'
+              xcrun simctl io "$device" screenshot packaged/iOS-simulator-initial.png
+            fi
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cube-${{ matrix.platform }}
+          path: packaged/
+          if-no-files-found: error
+      - name: Publish the native review download
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && (matrix.platform == 'Android-ARM64' || matrix.platform == 'Windows-x64' || matrix.platform == 'iOS')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="review-${GITHUB_SHA:0:12}"
+          case "${{ matrix.platform }}" in
+            Android-ARM64) files=(packaged/Cube-Android-arm64-v8a.apk) ;;
+            Windows-x64)
+              python -c "import shutil; shutil.make_archive('Cube-Windows-x64','zip','packaged')"
+              files=(Cube-Windows-x64.zip)
+              ;;
+            iOS) files=(packaged/Cube-iOS-unsigned.ipa packaged/Cube-iOS-simulator.zip) ;;
+          esac
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" --target "$GITHUB_SHA" --prerelease --title "Cube · ${GITHUB_SHA:0:12}" --notes "Android ARM64 调试 APK、Windows x64 便携包及 iOS 模拟器 / 未签名设备构建按平台通过构建后陆续上传。" || gh release view "$tag" >/dev/null
+          fi
+          gh release upload "$tag" "${files[@]}" --clobber

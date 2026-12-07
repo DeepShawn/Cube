@@ -1,3 +1,4 @@
+import {searchCatalog} from './search.js';
 import {colorChainSolve} from './chains.js';
 import {supportsBigCube,solveBigCube,solveFto} from './advanced-solvers.js';
 export const same = (a,b) => a.length===b.length && a.every((v,i)=>v===b[i]);
@@ -14,9 +15,14 @@ export function apply(model,state,[face,power]) {
   return out;
 }
 export function applyAll(model,state,moves) {
-  if(!moves.length)return state;
-  const out=state.slice(),buffer=[];
-  for(const [face,power] of moves){
+  return applyRange(model,state,moves,0,moves.length);
+}
+export function applyRange(model,state,moves,from,to) {
+  if(from===to)return state;
+  const out=state.slice(),buffer=[],direction=to>from?1:-1;
+  for(let step=from;step!==to;step+=direction){
+    const [face,originalPower]=moves[direction>0?step:step-1];
+    const power=direction*originalPower;
     const cycles=model.turns[face];
     if(!cycles || !Number.isInteger(power))throw Error('此型号没有该转动。');
     for(const cycle of cycles){
@@ -73,30 +79,8 @@ function stabilize(model,a,b){
   if(!same(current,b))throw Error('无法将此标签排列归入该型号的状态群。');
   return steps;
 }
-function gcd(a,b){return b?gcd(b,a%b):a;}
-function search(model,a,b,budgetMs){
-  const deadline=Date.now()+budgetMs;
-  const vocabulary=model.selectable.flatMap(f=>{
-    const order=model.turns[f].reduce((v,c)=>v*c.length/gcd(v,c.length),1);
-    return Array.from({length:order-1},(_,i)=>[f,i+1>order/2?i+1-order:i+1]);
-  });
-  const maxChanged=Math.max(...model.selectable.map(f=>model.turns[f].reduce((n,c)=>n+c.length,0)));
-  const path=[];
-  let nodes=0;
-  function visit(state,left,last){
-    if((nodes++&31)===0 && Date.now()>=deadline)throw Error('在本轮计算时限内未找到路径。可延长搜索，或载入练习局面以使用已知转动记录。');
-    let wrong=0;for(let i=0;i<state.length;i++)if(state[i]!==b[i])wrong++;
-    if(wrong===0)return true;
-    if(Math.ceil(wrong/maxChanged)>left)return false;
-    for(const op of vocabulary){
-      if(op[0]===last)continue;
-      path.push(op);if(visit(apply(model,state,op),left-1,op[0]))return true;path.pop();
-    }
-    return false;
-  }
-  for(let depth=1;;depth++)if(visit(a,depth,null))return path;
-}
-export function solveCatalog(model,a,b,{traceA=null,traceB=null,budgetMs=4000,solveSkeleton=null}={}){
+export function solveCatalog(model,a,b,{traceA=null,traceB=null,budgetMs=4000,solveSkeleton=null,allowContinuous=false}={}){
+  const time=allowContinuous && budgetMs===0 ? Infinity : Number.isFinite(budgetMs)&&budgetMs>0 ? budgetMs : 4000;
   for(const s of [a,b]){const error=validateCatalog(model,s);if(error)throw Error(error);}
   if(same(a,b))return [];
   let result;
@@ -106,8 +90,8 @@ export function solveCatalog(model,a,b,{traceA=null,traceB=null,budgetMs=4000,so
     const right=Array.isArray(traceB)?traceB:same(b,model.solved)?[]:null;
     if(left&&right && same(applyAll(model,model.solved,left),a)&&same(applyAll(model,model.solved,right),b))result=inverse(left).concat(right);
     else if(supportsBigCube(model) && solveSkeleton)result=solveBigCube(model,a,b,solveSkeleton);
-    else if(model.colorChain)result=colorChainSolve(model,a,b,apply,budgetMs);
-    else result=search(model,a,b,budgetMs);
+    else if(model.colorChain)result=colorChainSolve(model,a,b,apply,time);
+    else result=searchCatalog(model,a,b,time);
   }
   if(!same(applyAll(model,a,result),b))throw Error('结果未通过逐片复核，请检查输入。');
   return result;
