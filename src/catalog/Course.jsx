@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Button, GlassCard, Select } from "../ui.jsx";
+import { Button, Card, Select } from "../ui.jsx";
 import Board from "./Board.jsx";
 import { buildCatalogCourses, diagnoseCatalogState } from "./courses.js";
 import { applyAll, inverse, notation } from "./engine.js";
@@ -44,7 +44,7 @@ export default function CatalogCourse({
   }
   return (
     <div className="work-grid">
-      <GlassCard className="panel">
+      <Card className="panel">
         <h2>{row.name} · 分步教学</h2>
         <label className="face-picker">
           选择课程{" "}
@@ -77,8 +77,8 @@ export default function CatalogCourse({
             <Button onClick={onSolve}>求当前局面的还原步骤</Button>
           </div>
         </div>
-      </GlassCard>
-      <GlassCard className="panel">
+      </Card>
+      <Card className="panel">
         <h2>公式演示</h2>
         <Board model={model} state={frame} />
         <p className="catalog-progress mono" aria-live="polite">
@@ -124,7 +124,7 @@ export default function CatalogCourse({
             接手当前步骤
           </Button>
         </div>
-      </GlassCard>
+      </Card>
     </div>
   );
 }

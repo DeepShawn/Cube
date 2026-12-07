@@ -59,14 +59,14 @@ Web 与原生客户端共享版本化的型号定义、求解规则、回放和�
 
 | 平台 | 当前工程实现 | 离线交付与验证 |
 | --- | --- | --- |
-| Web | React 19、Vite、Tailwind CSS 4；操作按钮直接使用 DeepShawn/liquid-glass，其他通用控件使用 DeepShawn/LiquidUI | Pages 项目站按站点缓存资源；Cube.html 自带模型和求解器，可首次断网打开 |
+| Web | React 19、Vite、Google Material Web 2.5.0 与 Material 3 Expressive 主题 | Pages 项目站按站点缓存资源；Cube.html 自带模型和求解器，可首次断网打开 |
 | 原生 Android | Qt 6 Android ARM64 构建，原生触摸与绘制 | APK 内置规则、课程和型号，另构建 x86_64 模拟器版本验证飞行模式启动 |
 | 原生 iOS | Qt 6 iOS，Xcode 构建设备与模拟器应用 | 模拟器安装启动；设备 IPA 的真机分发需要 Apple 签名 |
 | 原生 Windows | Qt 6 Widgets，MSVC x64，本机鼠标与键盘 | 可解压的应用与所需 DLL，构建后直接运行原生自检 |
 
 ### 界面组件
 
-Web 将两个上游仓库锁定为子模块，GlassButton 从 liquid-glass 导入；导航、玻璃卡片、分段控件、输入、选择与开关从 LiquidUI 导入。模型表面的贴纸使用准确面色，镜面块形状、表盘、扇片与齿轮按各自机构绘制。三个原生版本直接使用 LiquidUI 的 C++ 光栅绘制接口，动作按钮在本机实现 liquid-glass 的按压反馈。
+Web 从锁定版本的 `@material/web` 导入页签、卡片、表单与操作按钮，分段选择使用同一库的按钮样式。页面主题采用 Material 3 Expressive，组件和样式一同打包供离线使用。模型表面的贴纸使用准确面色，镜面块形状、表盘、扇片与齿轮按各自机构绘制。三个原生版本直接使用 LiquidUI 的 C++ 光栅绘制接口，动作按钮在本机实现 liquid-glass 的按压反馈。
 
 [查看本版可交互型号、求解覆盖和审查入口](../../README.md)
 

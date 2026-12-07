@@ -4,7 +4,7 @@ import { solveBetween } from "./solve.js";
 import { CubeView } from "./CubeView.jsx";
 import {
   Button,
-  GlassCard,
+  Card,
   Select,
   Segments,
   FACE_COLORS,
@@ -160,7 +160,7 @@ export default function Solver({ practiceState, onPractice }) {
   }
   return (
     <div className="work-grid solver-grid">
-      <GlassCard className="panel editor">
+      <Card className="panel editor">
         <div className="section-top">
           <h2>{mirror ? "按厚度录入六面" : "录入六面"}</h2>
           <Segments
@@ -252,8 +252,8 @@ export default function Solver({ practiceState, onPractice }) {
             {error}
           </p>
         )}
-      </GlassCard>
-      <GlassCard className="panel solution">
+      </Card>
+      <Card className="panel solution">
         <div className="section-top">
           <h2>
             {result ? "解法回放" : side === "A" ? "起点预览" : "目标预览"}
@@ -315,7 +315,7 @@ export default function Solver({ practiceState, onPractice }) {
             </div>
           </>
         )}
-      </GlassCard>
+      </Card>
     </div>
   );
 }

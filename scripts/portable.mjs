@@ -65,8 +65,7 @@ export async function writePortable(dist, files, notice) {
   }
   const embeddedKeys=JSON.stringify([...workerUrls.values()]);
   main="const cubeWorkerUrls=Object.fromEntries("+embeddedKeys+".map(id=>[id,URL.createObjectURL(new Blob([document.getElementById(id).textContent],{type:'text/javascript'}))]));\n"+main;
-  // The glass components lazy-load an accessibility announcer. Collapse that
-  // chunk and any other imported modules before removing the original URLs.
+  // Inline all imported UI modules so the downloaded page can open offline.
   const bundle = await build({
     configFile: false,
     publicDir: false,

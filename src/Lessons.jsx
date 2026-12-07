@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { CubeView } from "./CubeView.jsx";
-import { Button, Select, GlassCard } from "./ui.jsx";
+import { Button, Select, Card } from "./ui.jsx";
 import { buildFrames, LESSONS } from "./lessons.js";
 
 import { useMirrorMode, useDimensions } from "./mirror/mode.jsx";
@@ -189,7 +189,7 @@ export default function Lessons({ onPractice }) {
           : "演示开始时白面朝上、绿面朝前、红面朝右。七段主线首尾相接；遇到不同局面时，可在对应课程里切换案例。"}
       </p>
       <div className="lesson-layout">
-        <GlassCard
+        <Card
           role="navigation"
           className="lesson-nav"
           aria-label="选择教程章节"
@@ -208,8 +208,8 @@ export default function Lessons({ onPractice }) {
               {item.title}
             </Button>
           ))}
-        </GlassCard>
-        <GlassCard role="article" className="lesson-content">
+        </Card>
+        <Card role="article" className="lesson-content">
           <h3>
             第 {index + 1} 课 · {lesson.title}
           </h3>
@@ -246,7 +246,7 @@ export default function Lessons({ onPractice }) {
               下一课 · {lessons[index + 1].title}
             </Button>
           )}
-        </GlassCard>
+        </Card>
       </div>
     </section>
   );

@@ -1,5 +1,5 @@
 import React, {useState} from 'react';
-import {Button, Disclosure, GlassCard, SearchField, Select} from '../ui.jsx';
+import {Button, Disclosure, Card, SearchField, Select} from '../ui.jsx';
 import {models, references, matchesModel, normalizeName} from './library.js';
 
 const solverLabels = {constructive:'专用求解', chain:'轨道表求解', search:'逐层搜索'};
@@ -26,10 +26,10 @@ export default function Directory({choose}) {
     </div>
     <p className="hint">可交互型号 {rows.length} 款</p>
     <div className="directory-grid">
-      {rows.slice(0,limit).map(m=><GlassCard className="panel model-card" key={m.id}>
+      {rows.slice(0,limit).map(m=><Card className="panel model-card" key={m.id}>
         <span className="mini">{m.family} · {solverLabels[m.solver||'constructive']}</span>
         <h2>{m.name}</h2><p>{m.en}</p><Button onClick={()=>choose(m.id)}>打开练习</Button>
-      </GlassCard>)}
+      </Card>)}
     </div>
     {rows.length>limit&&<Button onClick={()=>setLimit(limit+36)}>显示更多型号</Button>}
     <Disclosure className="reference-list" title={`查看收藏资料索引（${sources.length} 项）`}>

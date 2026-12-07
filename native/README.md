@@ -2,7 +2,7 @@
 
 Android、iOS 与 Windows 共用编译为机器码的 Qt 6 C++ 客户端。导航、触摸、画板、点色、计时、回放和本地成绩由 Qt Widgets、QPainter、QElapsedTimer 与 QSettings 提供。算法和课程作为 Qt 资源嵌入安装包，计算在设备本地的 Qt V4（QJSEngine）中运行。求解使用后台线程，渲染不经过 HTML 或 WebView。
 
-Web 直接导入两个上游的 Web 组件。原生客户端直接编译 `vendor/liquid-ui/native` 的光栅库，用 `liquidui::Paint::glass` 绘制画板和操作按钮。按钮移植 liquid-glass 的 1.04 倍悬浮、1.08 倍按压、总膨胀 6 px 上限、0.5° 光向量化与 250 ms 快速过渡。页签、输入框、选择器、勾选开关、滚动条与面板均由本机 LiquidUI 绘制，交互和无障碍语义由 Qt 平台控件提供。WebGL 着色器、DOM 捕捉与 React 组件仅在 Web 中运行。
+Web 端采用 Google Material Web 和 Material 3 Expressive 主题。原生客户端直接编译 `vendor/liquid-ui/native` 的光栅库，用 `liquidui::Paint::glass` 绘制画板和操作按钮。按钮移植 liquid-glass 的 1.04 倍悬浮、1.08 倍按压、总膨胀 6 px 上限、0.5° 光向量化与 250 ms 快速过渡。页签、输入框、选择器、勾选开关、滚动条与面板均由本机 LiquidUI 绘制，交互和无障碍语义由 Qt 平台控件提供。
 
 ## 使用
 
