@@ -35,9 +35,6 @@ jobs:
     permissions:
       contents: write
       pages: write
-      id-token: write
-    outputs:
-      artifact: ${{ steps.pages-name.outputs.name }}
     concurrency:
       group: cube-pages
       cancel-in-progress: false
@@ -70,24 +67,29 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           publish=$(git commit-tree "$tree" "${parents[@]}" -m "Publish Cube from $GITHUB_SHA")
           git push origin "$publish:refs/heads/gh-pages"
-      - id: pages-name
-        run: echo "name=cube-pages-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          name: ${{ steps.pages-name.outputs.name }}
-          path: web-release/dist
-  deploy:
-    needs: publish
-    runs-on: ubuntu-latest
-    permissions:
-      actions: read
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: https://deepshawn.github.io/Cube/
-    steps:
-      - name: Deploy the verified site to GitHub Pages
-        uses: actions/deploy-pages@v4
-        with:
-          artifact_name: ${{ needs.publish.outputs.artifact }}
+      - name: Verify the published project site
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CUBE_SITE: https://deepshawn.github.io/Cube
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 55); do
+            marker=$(curl -fsSL --max-time 15 "$CUBE_SITE/release.json?revision=$GITHUB_SHA&attempt=$attempt" || true)
+            live=$(jq -r '.commit // empty' <<<"$marker" 2>/dev/null || true)
+            if [[ "$live" == "$GITHUB_SHA" ]]; then
+              curl -fsSL --retry 3 "$CUBE_SITE/Cube.html?revision=$GITHUB_SHA" --output "$RUNNER_TEMP/downloaded-Cube.html"
+              cmp web-release/portable/Cube.html "$RUNNER_TEMP/downloaded-Cube.html"
+              curl -fsSL --retry 3 "$CUBE_SITE/models/index.json?revision=$GITHUB_SHA" | jq -e 'length > 0' >/dev/null
+              echo "Verified $CUBE_SITE/ at $GITHUB_SHA, including the complete offline file."
+              exit 0
+            fi
+            if [[ "$attempt" == 3 ]]; then
+              # This repository publishes from gh-pages. Ask for the branch build
+              # if the site has not yet picked up the new static commit.
+              gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds" --silent || echo "Waiting for the branch deployment already in progress."
+            fi
+            sleep 8
+          done
+          echo "::error::The public site did not report the published revision $GITHUB_SHA."
+          exit 1
