@@ -45,10 +45,10 @@ export async function importRecords(entries) {
         r.ms < 0 ||
         !Number.isFinite(r.at) ||
         typeof r.scramble !== "string" ||
-        r.puzzle !== "333",
+        typeof r.puzzle !== "string" || !/^(?:222|333|mirror|band222|gearshift|pyram|clock|sq1|pg-[a-z0-9-]{1,85})$/.test(r.puzzle),
     )
   )
-    throw Error("文件含有无法识别的三阶成绩。");
+    throw Error("文件含有无法识别的魔方成绩。");
   await transaction("readwrite", (store) => {
     for (const entry of entries) store.put(entry);
   });

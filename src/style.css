@@ -3,7 +3,14 @@
 :root {
   font-family: Inter, "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif;
   color: #23362d;
-  background: #f7f8f2;
+  background: #eef3ee;
+  color-scheme: light;
+  --lg-fill: #286248;
+  --lg-on: #408560;
+  --lg-foreground: #21392d;
+  --lg-ring: #387861;
+  --lg-glass: rgb(255 255 252 / 64%);
+  --lg-drop: rgb(32 64 49 / 9%);
   font-synthesis: none;
   --ink: #20392d;
   --line: #d9dfd4;
@@ -16,6 +23,11 @@
 body {
   margin: 0;
   min-width: 294px;
+  min-height: 100vh;
+  background:
+    radial-gradient(ellipse at 85% 5%, #d3e4d8 0, transparent 34rem),
+    radial-gradient(ellipse at 8% 45%, #efebd8 0, transparent 32rem),
+    linear-gradient(120deg, #fafbf6, #eef3eb 58%, #ecf2ef);
 }
 button,
 select,
@@ -54,7 +66,7 @@ a {
 }
 header {
   border-bottom: 1px solid var(--line);
-  background: #fbfcf7;
+  background: rgb(251 252 247 / 62%);
 }
 .header-wrap,
 main,
@@ -238,7 +250,6 @@ code,
 .lesson-nav {
   border: 1px solid var(--line);
   border-radius: 18px;
-  background: var(--paper);
   padding: 23px;
 }
 .section-top,
@@ -314,7 +325,6 @@ code,
   gap: 7px;
 }
 .turn-keys button {
-  background: #f3f5ed;
   border: 1px solid #dce3d5;
   border-radius: 9px;
   display: flex;
@@ -593,7 +603,6 @@ select,
 .moves button,
 .lesson-steps button {
   border: 1px solid #d9e1d4;
-  background: #f4f6ef;
   padding: 4px 8px;
   border-radius: 5px;
   font-family: ui-monospace, monospace;
@@ -631,7 +640,7 @@ select,
   color: #21472f;
   font-weight: 650;
 }
-.lesson-tab span {
+.lesson-tab .lesson-number {
   font:
     12px ui-monospace,
     monospace;
@@ -850,4 +859,108 @@ footer {
 }
 .lesson-cases {
   margin: 8px 0;
+}
+
+/* LiquidUI owns the material, form controls and the navigation lens.
+   The workbench arranges those components around the unfiltered puzzle colours. */
+.panel.lg-glass,
+.lesson-content.lg-glass,
+.lesson-nav.lg-glass {
+  border: 0;
+  border-radius: 22px;
+}
+.main-tabs.lg-tab-bar {
+  --lg-tab-width: 74px;
+  --lg-tab-height: 36px;
+  flex-shrink: 0;
+}
+.main-tabs.lg-tab-bar .lg-tab {
+  padding-block: 0;
+}
+.color-palette.lg-segmented {
+  --lg-tab-width: 49px;
+  margin: 14px 0;
+  max-width: 100%;
+}
+.color-palette .lg-tab,
+.color-palette .lg-tab-copy {
+  min-width: 0;
+  padding-inline: 4px;
+}
+.color-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 12px;
+}
+.color-label i {
+  width: 13px;
+  height: 13px;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px #142b252f;
+}
+.color-label small {
+  font: 10px ui-monospace, monospace;
+  opacity: .71;
+}
+.timer-switch,
+.player label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.player .lg-input input {
+  border: 0;
+  background: transparent;
+  margin: 0;
+  width: 100%;
+}
+.player .lg-input { width: 11em; }
+.lg-select { max-width: 100%; }
+.lg-select select { max-width: 100%; }
+.lesson-tab.action { justify-content: flex-start; }
+.turn-keys button.action { min-width: 0; height: 47px; }
+.turn-keys button.action > :last-child > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.moves .action,
+.lesson-steps .action { min-width: 36px; padding-inline: 8px; }
+.cube-viewport button.cube-viewport__home { position: absolute; }
+.display-panel .cube-viewport__home { color: #fff; }
+button.action.danger { color: #9e3329; }
+@media (max-width: 650px) {
+  .header-wrap .main-tabs.lg-tab-bar {
+    --lg-tab-width: clamp(45px, 11.4vw, 65px);
+    --lg-tab-height: 33px;
+  }
+  .header-wrap .main-tabs.lg-tab-bar :is(.lg-tab, .lg-tab-copy) { padding-inline: 3px; }
+  .lesson-nav.lg-glass { max-width: 100%; }
+  .lesson-content.lg-glass { min-width: 0; }
+  .color-palette.lg-segmented { --lg-tab-width: clamp(33px, 10.4vw, 49px); }
+  .lesson-case-picker .lg-select { min-width: 0; }
+}
+.special-diagrams { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin:15px auto; max-width:600px; }
+.special-diagrams figure { min-width:0; margin:0; }
+.special-diagrams figcaption { font-size:12px; font-weight:600; color:#496353; text-align:center; }
+.special-diagrams svg { display:block; width:100%; height:auto; }
+.special-diagrams svg [role=button] { cursor:pointer; }
+.special-diagrams svg [role=button]:focus-visible { outline:2px solid #006c4b; }
+.clock-pins { display:grid; grid-template-columns:repeat(2,max-content); gap:12px 18px; margin:14px 0; }
+.clock-pins label,.timer-switch { display:inline-flex; align-items:center; gap:6px; font-size:13px; }
+.square-waist { display:flex; justify-content:center; align-items:center; gap:7px; font-size:13px; }
+.square-waist span { display:inline-block; width:40px; height:12px; border-radius:3px; background:linear-gradient(90deg,#3588b1 50%,#ec9a4d 50%); }
+.square-waist .waist-flipped { background:linear-gradient(90deg,#3588b1 50%,#c9574b 50%); }
+@media(max-width:650px) {
+  .header-wrap .main-tabs.lg-tab-bar {
+    justify-content:flex-start;
+    --lg-tab-width:calc((100vw - 36px)/5);
+    --lg-tab-height:36px;
+  }
+  .header-wrap .main-tabs.lg-tab-bar :is(.lg-tab,.lg-tab-copy) {
+    font-size:clamp(10px,3vw,12px);
+    white-space:nowrap;
+  }
+  .color-palette.lg-segmented { --lg-tab-width:clamp(36px,12vw,48px); --lg-control-size:40px; }
 }
