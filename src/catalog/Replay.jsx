@@ -11,9 +11,20 @@ function Formula({moves}) {
 function Jump({step,total,onJump}) {
   const [value,setValue]=useState('');
   const target=Number(value);
-  return <form className="inline-controls" onSubmit={e=>{e.preventDefault();onJump(target);setValue('');}}>
-    <Input aria-label="跳转步数" size="sm" style={{width:'9em'}} type="number" inputMode="numeric" step="1" min="0" max={total} placeholder={String(step)} value={value} onValueChange={setValue}/>
-    <Button type="submit" disabled={value.trim()===''||!Number.isInteger(target)||target<0||target>total}>跳到此步</Button>
+  const valid=value.trim()!==''&&Number.isInteger(target)&&target>=0&&target<=total;
+  function jumpOnEnter(event) {
+    if(event.key!=='Enter'||event.nativeEvent.isComposing||event.defaultPrevented)return;
+    event.preventDefault();
+    if(valid)event.currentTarget.form.requestSubmit();
+  }
+  return <form className="inline-controls" onSubmit={event=>{
+    event.preventDefault();
+    if(valid){onJump(target);setValue('');}
+  }}>
+    <Input aria-label="跳转步数" size="sm" style={{width:'9em'}} type="number" inputMode="numeric"
+      step="1" min="0" max={total} placeholder={String(step)} value={value}
+      onValueChange={setValue} onKeyDown={jumpOnEnter}/>
+    <Button type="submit" disabled={!valid}>跳到此步</Button>
   </form>;
 }
 export default function Replay({model,solution,editState,step,setStep,playing,setPlaying}) {

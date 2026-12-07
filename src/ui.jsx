@@ -31,7 +31,8 @@ const interactiveSelector = [
 ].join(",");
 
 export function isShortcutControl(event) {
-  return (event.composedPath?.() ?? [event.target]).some(node => node?.matches?.(interactiveSelector));
+  return event.defaultPrevented || (event.composedPath?.() ?? [event.target])
+    .some(node => node?.matches?.(interactiveSelector));
 }
 
 export function Card({ children, className = "", role, "aria-label": label, ...props }) {
