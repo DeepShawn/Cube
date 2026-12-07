@@ -10,13 +10,13 @@ const dest=resolve(root,'native/generated')
 await mkdir(dest,{recursive:true})
 execFileSync(process.execPath,['scripts/models.mjs'],{cwd:root, stdio:'inherit'})
 await build({root,configFile:false, logLevel:'warn', publicDir:false,plugins:[{
-  name:'native-compute-only',
+  name:'native-compute-only', enforce:'pre',
   resolveId(source,importer) {
     if(source==='../solve.js' && importer?.endsWith('pocket.js')) return '\0native-background'
   },
   load(id) { if(id==='\0native-background') return 'export function solveBetween(){throw Error("Use the native compute thread")}' }
 }],build:{
-  target:'es2017',outDir:dest,emptyOutDir:true,minify:false,
+  target:'es2015',outDir:dest,emptyOutDir:true,minify:false,
   lib:{entry:resolve(root,'native/rules.js'),name:'CubeRules',formats:['iife'],fileName:()=> 'rules.js'},
   commonjsOptions:{transformMixedEsModules:true}
 }})

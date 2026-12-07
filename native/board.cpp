@@ -1,6 +1,9 @@
 #include "board.hpp"
 #include <QMouseEvent>
 #include <QMap>
+#include <QToolButton>
+#include <QHBoxLayout>
+#include <QWheelEvent>
 #include <QtMath>
 #include <QPainter>
 #include <QResizeEvent>
@@ -8,7 +11,13 @@
 #include "paint.hpp"
 
 Board::Board() {
-    setMinimumHeight(176); setMaximumHeight(295);
+    tools=new QWidget(this);
+    auto *row=new QHBoxLayout(tools);row->setContentsMargins(0,0,0,0);row->setSpacing(1);
+    for(const auto &entry:QList<QPair<QString,double>>{{"＋",2},{"−",.5},{"↺",0}}){
+        auto *button=new QToolButton;button->setText(entry.first);button->setAccessibleName(entry.second==2?"放大":entry.second==.5?"缩小":"复位视图");row->addWidget(button);
+        connect(button,&QToolButton::clicked,this,[this,factor=entry.second]{magnify(factor,QPointF(width()/2.,height()/2.));});
+    }
+    tools->adjustSize();setMinimumHeight(176); setMaximumHeight(295);
     setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Expanding);
     setAccessibleName(QStringLiteral("魔方展开图。点面片着色；练习模式点击或横向滑动转层。"));
 }
@@ -21,16 +30,27 @@ QColor Board::color(QChar face) {
     if(face=='B') return QColor("#537fcd");
     return QColor("#aaa");
 }
-void Board::configure(QString id,QStringList faceNames,int perFace) {
-    puzzle=id; faces=faceNames; faceSize=perFace; rebuild(); update();
+void Board::configure(QString id,const QVariantMap& def) {
+    puzzle=id; faces=def["faces"].toStringList(); faceSize=def["size"].toInt();
+    palette=def["palette"].toStringList();polygons=def["polygons"].toList();modelFaces=def["touchTurns"].toStringList();zoom=1;offset={};rebuild();update();
 }
 void Board::showState(QString next) { state=next; update(); }
 void Board::resizeEvent(QResizeEvent* e) {
-    QWidget::resizeEvent(e); glass={}; rebuild();
+    QWidget::resizeEvent(e);tools->move(std::max(0,width()-tools->width()-3),3);glass={};rebuild();
 }
 void Board::rebuild() {
     tiles.clear();
     if(faces.isEmpty()) return;
+    if(!polygons.isEmpty()){
+        const double scale=std::min((width()-8.)/800.,(height()-8.)/500.);
+        const double dx=(width()-800*scale)/2.,dy=(height()-500*scale)/2.;
+        for(const auto &poly:polygons){
+            auto p=poly.toList();QPainterPath path;
+            for(int i=0;i+1<p.size();i+=2){QPointF point(dx+p[i].toDouble()*scale,dy+p[i+1].toDouble()*scale);if(i)path.lineTo(point);else path.moveTo(point);}
+            path.closeSubpath();tiles.append(path);
+        }
+        return;
+    }
     const bool tetra=puzzle=="pyram";
     const double block=std::min((width()-14.)/(tetra?2:4),(height()-14.)/(tetra?2:3));
     if(block<=0) return;
@@ -69,20 +89,39 @@ void Board::paintEvent(QPaintEvent*) {
         source.glass(frame.inset(3,3),14,liquidui::rgb(0xffffff,.30f));
         glass=QImage(reinterpret_cast<const uchar*>(source.pixels()),width(),height(),QImage::Format_ARGB32).copy();
     }
-    p.drawImage(QPoint(0,0),glass);
+    p.drawImage(QPoint(0,0),glass);p.translate(offset);p.scale(zoom,zoom);
     for(int i=0;i<tiles.size() && i<state.size();++i){
-        p.setPen(QPen(QColor("#38433f"),.9)); p.setBrush(color(state[i]));p.drawPath(tiles[i]);
+        p.setPen(QPen(QColor("#38433f"),polygons.isEmpty()?.9:.45/zoom)); p.setBrush(palette.isEmpty()?(puzzle=="pyram"&&state[i]=='L'?QColor("#537fcd"):color(state[i])):QColor(palette.value(state[i].unicode()-65)));p.drawPath(tiles[i]);
         if(faceSize>0 && i%faceSize==faceSize/2 && (puzzle=="333" || puzzle=="pyram")){
             p.setPen(QColor("#18231e"));p.drawText(tiles[i].boundingRect(),Qt::AlignCenter,faces.value(i/faceSize));
         }
     }
 }
-int Board::hit(const QPointF& p) const { for(int i=0;i<tiles.size();++i)if(tiles[i].contains(p))return i;return -1; }
-void Board::mousePressEvent(QMouseEvent* e){start=e->position().toPoint();startIndex=hit(e->position());}
+int Board::hit(const QPointF& at) const { const auto p=(at-offset)/zoom;for(int i=0;i<tiles.size();++i)if(tiles[i].contains(p))return i;return -1; }
+void Board::mousePressEvent(QMouseEvent* e){start=e->position().toPoint();dragOffset=offset;startIndex=hit(e->position());}
+void Board::magnify(double factor,QPointF focus){
+    if(factor==0){zoom=1;offset={};}else{
+        const double next=std::clamp(zoom*factor,1.,32.);
+        offset=next==1?QPointF():focus-(focus-offset)*(next/zoom);zoom=next;
+    }
+    update();
+}
+void Board::wheelEvent(QWheelEvent* e){magnify(e->angleDelta().y()>0?1.4:1/1.4,e->position());e->accept();}
+void Board::mouseMoveEvent(QMouseEvent* e){
+    if(zoom>1 && (e->buttons()&Qt::LeftButton)){offset=dragOffset+e->position()-start;update();}
+}
 void Board::mouseReleaseEvent(QMouseEvent* e){
-    if(startIndex<0 || startIndex>=tiles.size()||faceSize<=0)return;
+    if(zoom>1 && (e->position()-start).manhattanLength()>7){startIndex=-1;return;}
+    if(startIndex<0 || startIndex>=tiles.size())return;
     if(selectTile && hit(e->position())==startIndex)selectTile(startIndex);
-    else if(turn && puzzle!="pyram") {
+    else if(turn && puzzle=="pyram") {
+        const QStringList vertices={"ULR","URB","UBL","BRL"};
+        const int slot=startIndex%9,vertex=slot<=3?(slot==1?1:slot==3?2:0):(slot<=6?1:2);
+        QString move(vertices[startIndex/9][vertex]);if(slot==0||slot==4||slot==8)move=move.toLower();
+        turn(move+(e->position().x()<start.x()-12?"'":""));
+    } else if(turn&&!modelFaces.isEmpty()) {
+        const auto m=modelFaces.value(startIndex);if(!m.isEmpty())turn(m+(e->position().x()<start.x()-12?"'":""));
+    } else if(turn && faceSize>0) {
         const auto dx=e->position().x()-start.x();
         turn(faces.value(startIndex/faceSize)+(dx<-12?"'":""));
     }

@@ -23,7 +23,13 @@ function parse(m) {
 function geometry(op,id,args) {
   const model=models.get(id), item=catalog.find(row=>row.id===id)
   if(!model)throw Error('缺少该型号的本地数据')
-  if(op==='definition') return {faces:model.faceNames, size:0, solved:encode(model.solved), moves:model.selectable.flatMap(m=>[token([m,1]),token([m,-1])]), palette:model.palette, polygons:model.polygons}
+  if(op==='definition') {
+    const touchTurns=Array(model.solved.length).fill('')
+    for(const name of model.selectable)for(const cycle of model.turns[name])for(const i of cycle) {
+      if(!touchTurns[i] || model.faceNames[model.solved[i]]===name)touchTurns[i]=name
+    }
+    return {faces:model.faceNames, size:0, solved:encode(model.solved), moves:model.selectable.flatMap(m=>[token([m,1]),token([m,-1])]), palette:model.palette, polygons:model.polygons, touchTurns}
+  }
   if(op==='turn')return encode(applyGeometry(model,decode(args[0]),parse(args[1])))
   if(op==='validate')return validateCatalog(model,decode(args[0]))||''
   if(op==='scramble')return scrambleModel(model).map(token)

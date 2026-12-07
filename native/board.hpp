@@ -1,6 +1,7 @@
 #pragma once
 #include <QWidget>
 #include <QImage>
+#include <QVariantMap>
 #include <QPainterPath>
 #include <functional>
 
@@ -10,6 +11,13 @@ class Board final : public QWidget {
     int faceSize=9;
     QList<QPainterPath> tiles;
     QImage glass;
+    QVariantList polygons;
+    QStringList palette;
+    QStringList modelFaces;
+    double zoom=1;
+    QPointF offset, dragOffset;
+    QWidget *tools;
+    void magnify(double factor,QPointF focus);
     QPoint start;
     int startIndex=-1;
     void rebuild();
@@ -18,12 +26,14 @@ protected:
     void paintEvent(QPaintEvent *) override;
     void mousePressEvent(QMouseEvent *) override;
     void mouseReleaseEvent(QMouseEvent *) override;
+    void mouseMoveEvent(QMouseEvent *) override;
+    void wheelEvent(QWheelEvent *) override;
     void resizeEvent(QResizeEvent *) override;
 public:
     Board();
     std::function<void(int)> selectTile;
     std::function<void(QString)> turn;
-    void configure(QString id, QStringList faceNames, int perFace);
+    void configure(QString id, const QVariantMap& definition);
     void showState(QString next);
     static QColor color(QChar face);
 };
