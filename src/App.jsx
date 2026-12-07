@@ -348,7 +348,7 @@ function App() {
         {["222","pyram"].includes(puzzle) && tab!=="time" && tab!=="catalog" && <PuzzleWorkbench key={puzzle} id={puzzle} tab={tab} player={player} onRecord={record} onNavigate={navigate}/>}
         {isMechanical && tab!=="time" && tab!=="catalog" && <MechanicalWorkbench key={puzzle} id={puzzle} tab={tab} player={player} onRecord={record} onNavigate={navigate}/>}
         {isSpecial && tab!=="time" && tab!=="catalog" && <SpecialWorkbench key={puzzle} id={puzzle} tab={tab} player={player} onRecord={record} onNavigate={navigate}/>}
-        {isGeometry && tab!=="time" && tab!=="catalog" && (geometry?.id===puzzle?<CatalogWorkbench key={puzzle} model={geometry} row={row} tab={tab} player={player} onRecord={record}/>:<p role="status">{modelError||"正在打开型号…"}</p>)}
+        {isGeometry && tab!=="time" && tab!=="catalog" && (geometry?.id===puzzle?<CatalogWorkbench key={puzzle} model={geometry} row={row} tab={tab} player={player} onRecord={record} onNavigate={navigate}/>:<p role="status">{modelError||"正在打开型号…"}</p>)}
         <div hidden={tab !== "time"} inert={tab !== "time" ? true : undefined}>
           {tab === "time" && (
             <div className="player">

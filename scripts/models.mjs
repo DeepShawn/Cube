@@ -90,6 +90,11 @@ for(const file of chainFiles){
  model.colorChain=JSON.parse(await readFile('data/chains/'+file,'utf8'));
  await writeFile(output+'/'+file,JSON.stringify(model));
 }
+const withChain=new Set(chainFiles.map(file=>file.slice(0,-5)));
+for (const row of rows) {
+  if (/^(\d+)x\1x\1$/.test(row.en) || ['skewb','megaminx','FTO'].includes(row.en)) row.solver='constructive';
+  else row.solver=withChain.has(row.id)?'chain':'search';
+}
 await writeFile('src/catalog/registry.json',JSON.stringify(rows));
 await writeFile(output+'/index.json' ,JSON.stringify(rows));
 await mkdir('node_modules/.cache',{recursive:true});

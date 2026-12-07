@@ -24,6 +24,7 @@ await build({root,configFile:false, logLevel:'warn', publicDir:false,plugins:[{
 Cube.initSolver()
 await writeFile(resolve(dest,'tables.json'),JSON.stringify({moves:Cube.moveTables,pruning:Cube.pruningTables}))
 await copyFile(resolve(root,'node_modules/cubejs/LICENSE'),resolve(dest,'cubejs-LICENSE.txt'))
+await copyFile(resolve(root,'vendor/liquid-glass/LICENSE'),resolve(dest,'liquid-glass-LICENSE.txt'))
 await copyFile(resolve(root,'vendor/liquid-ui/LICENSE'),resolve(dest,'LiquidUI-LICENSE.txt'))
 await copyFile(resolve(root,'vendor/liquid-ui/native/assets/fonts/OFL.txt'),resolve(dest,'fonts-OFL.txt'))
 const polyfills=await readFile(resolve(root,'native/polyfills.js'),'utf8')
@@ -39,3 +40,5 @@ await writeFile(resolve(dest,'rules.js'),polyfills+'\n'+portable)
 for(const file of await readdir(resolve(root,'public/models'))){
   if(file.endsWith('.json')) await copyFile(resolve(root,'public/models',file),resolve(dest,file))
 }
+
+for(const file of await readdir(resolve(root,'native/licenses')))await copyFile(resolve(root,'native/licenses',file),resolve(dest,file))

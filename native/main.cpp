@@ -21,8 +21,18 @@
 #include <QPushButton>
 #include <QScrollArea>
 #include <QSettings>
+#include <QFileDialog>
+#include <QSaveFile>
+#include <QDir>
+#include <QPlainTextEdit>
+#include <QUuid>
+#include <QTemporaryDir>
+#include <limits>
+#include <memory>
+#include <mutex>
 #include <QSignalBlocker>
 #include <QTabWidget>
+#include <QToolButton>
 #include <QTableWidget>
 #include <QTimer>
 #include <QVariantAnimation>
@@ -135,6 +145,21 @@ public:
 };
 
 struct Result { QStringList moves; QString error; };
+// QJSEngine::setInterrupted is thread-safe. The lock also protects the
+// lifetime of the worker-local engine across cancellation and re-entry.
+struct Cancellation {
+    std::mutex lock;
+    Rules* active=nullptr;
+    bool stopped=false;
+    void cancel(){std::lock_guard guard(lock);stopped=true;if(active)active->interrupt();}
+};
+struct ActiveRules {
+    std::shared_ptr<Cancellation> token;
+    ActiveRules(std::shared_ptr<Cancellation> t,Rules &rules):token(std::move(t)) {
+        std::lock_guard guard(token->lock);token->active=&rules;if(token->stopped)rules.interrupt();
+    }
+    ~ActiveRules(){std::lock_guard guard(token->lock);token->active=nullptr;}
+};
 
 class Window final : public QWidget {
     Rules rules;
@@ -150,7 +175,7 @@ class Window final : public QWidget {
     int pos=0,revision=0;
     QVariantMap def;
     QVariantList lessons;
-    QComboBox *catalog,*chapters,*colors,*targetChoice,*srMode;
+    QComboBox *catalog,*chapters,*colors,*targetChoice,*srMode,*budget;
     QTabWidget *tabs;
     QLineEdit *player;
     Board *playBoard,*editBoard;
@@ -164,9 +189,14 @@ class Window final : public QWidget {
     QLabel *editHint,*playHint;
     Replay *lessonReplay,*answer;
     QFutureWatcher<Result> *worker;
+    std::shared_ptr<Cancellation> cancellation;
     QElapsedTimer stopwatch,virtualTime;
     QTimer clockTicker;
-    bool ranked=false;
+    bool ranked=false,inspecting=false;
+    QCheckBox *inspection,*everyone;
+    QString timePenalty="OK",timePlayer,virtualPlayer;
+    QStringList rankedIds;
+    QStringList builtinIds;
     QSettings db;
     QStringList timerMix;
     static QString key(QString raw){return raw.trimmed().isEmpty()?QStringLiteral("我"):raw.trimmed();}
@@ -182,14 +212,14 @@ class Window final : public QWidget {
         QString next;
         try { next=rules.call("turn",id,{state,m}).toString(); }
         catch(const std::exception &e) { playStatus->setText(QString::fromUtf8(e.what()).section('\n',0,0));return; }
-        if(ranked && !virtualTime.isValid())virtualTime.start();
+        if(ranked && !virtualTime.isValid()){virtualTime.start();virtualPlayer=key(player->text());}
         if(id=="clock"&&m=="y2"){
             QStringList raised;for(auto *pin:pins)if(pin->isChecked())raised<<pin->text();
             const auto flipped=Rules::strings(rules.call("pins",id,{raised.join(',')}));
             for(auto *pin:pins)pin->setChecked(flipped.contains(pin->text()));
         }
         state=next;trail=trail.mid(0,pos+1);history=history.mid(0,pos);trail<<state;history<<m;++pos;
-        if(ranked&&state==solved){record("虚拟",virtualTime.elapsed(),mixed);ranked=false;virtualTime.invalidate();}
+        if(ranked&&state==solved){record("virtual",virtualTime.elapsed(),mixed,"OK",virtualPlayer);ranked=false;virtualTime.invalidate();}
         status();
     }
     void rebuildTurns() {
@@ -204,7 +234,7 @@ class Window final : public QWidget {
         lessonReplay->reset(id,def,c["start"].toString(),Rules::strings(c["moves"]));
     }
     void drawEdit(){editBoard->showState(targetChoice->currentIndex()==1?b:a);}
-    void edited(){++revision;drawEdit();answer->hide();solveMessage->setText("填好起点与目标，点击计算。");}
+    void edited(){if(cancellation)cancellation->cancel();++revision;drawEdit();answer->hide();solveMessage->setText("填好起点与目标，点击计算。");}
     void loadModel() {
         ++revision;id=catalog->currentData().toString();def=rules.call("definition",id).toMap();faces=Rules::strings(def["faces"]);
         legal=Rules::strings(def["moves"]);solved=def["solved"].toString();a=b=solved;traceA=traceB="[]";
@@ -230,32 +260,77 @@ class Window final : public QWidget {
             if(geometric)colors->setItemData(i,QColor(def["palette"].toStringList().value(i)),Qt::DecorationRole);
         }
         lessons=rules.call("lessons",id).toList();{QSignalBlocker block(chapters);chapters->clear();for(const auto& l:lessons)chapters->addItem(l.toMap()["title"].toString());}
-        showCourse(0);stopwatch.invalidate();clockText->setText("0:00.00");newTimerMix();practice(solved);edited();showScores();
+        showCourse(0);stopwatch.invalidate();inspecting=false;clockText->setText("0:00.00");newTimerMix();practice(solved);edited();showScores();
     }
     void newTimerMix(){timerMix=Rules::strings(rules.call("scramble",id));scrambleText->setText(timerMix.join(' '));}
-    void record(const QString &mode,qint64 ms,const QStringList &seq){
+    static qint64 effective(const QVariantMap& r) {
+        return r["penalty"]=="DNF"?std::numeric_limits<qint64>::max():r["ms"].toLongLong()+(r["penalty"]=="+2"?2000:0);
+    }
+    static QString scoreTime(const QVariantMap& r) {
+        return r["penalty"]=="DNF"?"DNF":formatTime(effective(r))+(r["penalty"]=="+2"?" +2":"");
+    }
+    void record(QString mode,qint64 ms,const QStringList &seq,QString penalty,QString who){
         QVariantList rows=db.value("scores").toList();
-        rows.append(QVariantMap{{"puzzle",id},{"player",key(player->text())},{"mode",mode},{"ms",ms},{"date",QDateTime::currentDateTime().toString(Qt::ISODate)},{"mix",seq.join(' ')}});
+        rows.append(QVariantMap{{"id",QUuid::createUuid().toString(QUuid::WithoutBraces)},{"puzzle",id},{"player",who},{"mode",mode},{"ms",ms},{"penalty",penalty},{"at",QDateTime::currentMSecsSinceEpoch()},{"scramble",seq.join(' ')}});
         db.setValue("scores",rows);db.sync();showScores();
     }
     void showScores(){
-        QVariantList data=db.value("scores").toList(),matches;
-        for(const auto& val:data){auto row=val.toMap();if(row["puzzle"]==id && row["player"]==key(player->text()) && (srMode->currentIndex()==0||row["mode"]==srMode->currentText()))matches.append(val);}
+        QVariantList matches,mine;
+        for(const auto& val:db.value("scores").toList()){
+            const auto row=val.toMap();
+            if(row["puzzle"]!=id || (srMode->currentIndex()!=0 && row["mode"]!=(srMode->currentIndex()==1?"physical":"virtual")))continue;
+            const bool personal=row["player"]==key(player->text());
+            if(personal)mine<<val;
+            if(everyone->isChecked()||personal)matches<<val;
+        }
+        std::stable_sort(mine.begin(),mine.end(),[](const QVariant&a,const QVariant&b){return a.toMap()["at"].toLongLong()<b.toMap()["at"].toLongLong();});
         QString average;
-        if(matches.size()>=5){QList<qint64> t;for(qsizetype i=matches.size()-5;i<matches.size();++i)t<<matches[i].toMap()["ms"].toLongLong();
-            std::sort(t.begin(),t.end());average="　近 5 次均值 "+formatTime((t[1]+t[2]+t[3])/3);}
-        std::stable_sort(matches.begin(),matches.end(),[](const QVariant &a,const QVariant &b){return a.toMap()["ms"].toLongLong()<b.toMap()["ms"].toLongLong();});
-        stats->setText(QString("本地成绩 %1 次").arg(matches.size())+average);scores->setRowCount(matches.size());
-        for(int n=0;n<matches.size();++n){auto row=matches[n].toMap();scores->setItem(n,0,new QTableWidgetItem(formatTime(row["ms"].toLongLong())));scores->setItem(n,1,new QTableWidgetItem(row["mode"].toString()));scores->setItem(n,2,new QTableWidgetItem(row["date"].toString()));}
+        if(mine.size()>=5){QList<qint64> t;for(qsizetype i=mine.size()-5;i<mine.size();++i)t<<effective(mine[i].toMap());
+            std::sort(t.begin(),t.end());average="　个人 Ao5 "+(t[3]==std::numeric_limits<qint64>::max()?QString("DNF"):formatTime((t[1]+t[2]+t[3])/3));}
+        if(mine.size()>=3){qint64 sum=0;bool dnf=false;for(qsizetype i=mine.size()-3;i<mine.size();++i){auto r=mine[i].toMap();if(r["penalty"]=="DNF")dnf=true;else sum+=effective(r);}
+            average+="　Mo3 "+(dnf?QString("DNF"):formatTime(sum/3));}
+        std::stable_sort(matches.begin(),matches.end(),[](const QVariant &a,const QVariant &b){return effective(a.toMap())<effective(b.toMap());});
+        stats->setText(QString("本地成绩 %1 次").arg(matches.size())+average);scores->setRowCount(matches.size());rankedIds.clear();
+        for(int n=0;n<matches.size();++n){auto row=matches[n].toMap();rankedIds<<row["id"].toString();scores->setItem(n,0,new QTableWidgetItem(scoreTime(row)));scores->setItem(n,1,new QTableWidgetItem(row["player"].toString()));scores->setItem(n,2,new QTableWidgetItem(row["mode"]=="physical"?"实物":"虚拟"));scores->setItem(n,3,new QTableWidgetItem(QDateTime::fromMSecsSinceEpoch(row["at"].toLongLong()).toString(Qt::ISODate)));}
+    }
+    void changeScore(const QString &penalty){
+        const auto ref=rankedIds.value(scores->currentRow());if(ref.isEmpty()){stats->setText("请先点选一条成绩。");return;}
+        auto rows=db.value("scores").toList();
+        for(int n=0;n<rows.size();++n){auto entry=rows[n].toMap();if(entry["id"]!=ref)continue;
+            if(penalty.isEmpty()){
+                if(QMessageBox::question(this,"删除成绩","删除选中的这一条本地成绩？")!=QMessageBox::Yes)return;
+                rows.removeAt(n);
+            }else{entry["penalty"]=penalty;rows[n]=entry;}break;
+        }
+        db.setValue("scores",rows);db.sync();showScores();
+    }
+    void transfer(bool write){
+        const auto path=write?QFileDialog::getSaveFileName(this,"导出成绩","cube-scores.json","JSON (*.json)"):QFileDialog::getOpenFileName(this,"导入成绩",{},"JSON (*.json)");
+        if(path.isEmpty())return;
+        auto rows=db.value("scores").toList();
+        if(write){QSaveFile file(path);if(!file.open(QIODevice::WriteOnly)){stats->setText(file.errorString());return;}
+            auto bytes=QJsonDocument::fromVariant(QVariantMap{{"version",1},{"records",rows}}).toJson();
+            if(file.write(bytes)!=bytes.size()||!file.commit()){stats->setText("成绩文件写入失败。");return;}stats->setText("已导出 "+QString::number(rows.size())+" 条成绩。");return;}
+        QFile file(path);if(!file.open(QIODevice::ReadOnly)){stats->setText(file.errorString());return;}
+        if(file.size()>20*1024*1024){stats->setText("成绩文件超过 20 MB。");return;}
+        const auto doc=QJsonDocument::fromJson(file.readAll()).object();
+        if(doc.value("version").toInt()!=1||!doc.value("records").isArray()){stats->setText("成绩文件格式或版本无效。");return;}
+        QMap<QString,int> ids;for(int i=0;i<rows.size();++i)ids[rows[i].toMap()["id"].toString()]=i;
+        for(const auto v:doc.value("records").toArray()){const auto r=v.toObject();const auto token=r["id"].toString(),who=r["player"].toString().trimmed(),mode=r["mode"].toString(),pen=r["penalty"].toString();
+            if(token.isEmpty()||who.isEmpty()||!builtinIds.contains(r["puzzle"].toString())||!r["ms"].isDouble()||r["ms"].toDouble()<0||r["ms"].toDouble()>1e12||!r["at"].isDouble()||!r["scramble"].isString()||(mode!="physical"&&mode!="virtual")||(pen!="OK"&&pen!="+2"&&pen!="DNF")){stats->setText("有无法识别的成绩，导入已停止。");return;}
+            if(ids.contains(token))rows[ids[token]]=r.toVariantMap();else{ids[token]=rows.size();rows<<r.toVariantMap();}
+        }
+        db.setValue("scores",rows);db.sync();showScores();
     }
     void solve(){
-        if(worker->isRunning())return;
+        if(worker->isRunning()){solveMessage->setText("正在结束上一次计算，请稍候再试。");return;}
         const auto checkA=rules.call("validate",id,{a}).toString(),checkB=rules.call("validate",id,{b}).toString();
         if(!checkA.isEmpty()||!checkB.isEmpty()){solveMessage->setText(!checkA.isEmpty()?"起点："+checkA:"目标："+checkB);return;}
         const int generation=revision;worker->setProperty("revision",generation);
         solveMessage->setText("正在本机计算…");answer->hide();
-        worker->setFuture(QtConcurrent::run([model=id,start=a,target=b,ta=traceA,tb=traceB]{
-            try{Rules background(model=="333"||model=="222"||model=="mirror"||model.startsWith("pg-"));return Result{Rules::strings(background.call("solve",model,{start,target,ta,tb})),{}};}
+        cancellation=std::make_shared<Cancellation>();
+        worker->setFuture(QtConcurrent::run([model=id,start=a,target=b,ta=traceA,tb=traceB,limit=budget->currentData().toString(),token=cancellation]{
+            try{Rules background(model=="333"||model=="222"||model=="mirror"||model.startsWith("pg-"));ActiveRules active(token,background);return Result{Rules::strings(background.call("solve",model,{start,target,ta,tb,limit})),{}};}
             catch(const std::exception &e){return Result{{},QString::fromUtf8(e.what())};}
         }));
     }
@@ -274,6 +349,13 @@ class Window final : public QWidget {
         for(Board* board:{playBoard,editBoard})board->configure(id,def);
         for(int i=0;i<faces.size();++i)colors->setItemText(i,faces[i]+" · "+dimensions[faces[i]].toString()+" mm");
         showCourse(chapters->currentIndex());answer->hide();drawEdit();status();
+    }
+    void notices() {
+        QDialog dlg(this);dlg.setWindowTitle("开源组件与许可");dlg.resize(520,640);
+        QVBoxLayout layout(&dlg);QComboBox list;QPlainTextEdit body;body.setReadOnly(true);
+        const auto names=QDir(":/cube").entryList(QStringList{"*.txt"},QDir::Files);list.addItem("NOTICES.txt");for(const auto& n:names)if(n!="NOTICES.txt")list.addItem(n);
+        auto open=[&]{QFile f(":/cube/"+list.currentText());if(f.open(QIODevice::ReadOnly))body.setPlainText(QString::fromUtf8(f.readAll()));};
+        layout.addWidget(&list);layout.addWidget(&body);connect(&list,&QComboBox::currentTextChanged,&dlg,[&]{open();});open();dlg.exec();
     }
     void buildPlay(){
         auto *box=tab(tabs,"练习");playStatus=label("");box->addWidget(playStatus);playBoard=new Board;box->addWidget(playBoard);
@@ -300,7 +382,8 @@ class Window final : public QWidget {
             (targetChoice->currentIndex()?traceB:traceA).clear();edited();}};
         connect(targetChoice,&QComboBox::currentIndexChanged,this,[this]{drawEdit();});
         auto*c=line(box);button(c,"用练习局面",[this]{(targetChoice->currentIndex()?b:a)=state;(targetChoice->currentIndex()?traceB:traceA)=currentTrace();edited();});button(c,"重置所选",[this]{(targetChoice->currentIndex()?b:a)=solved;(targetChoice->currentIndex()?traceB:traceA)="[]";edited();});button(c,"复制 A 到 B",[this]{b=a;traceB=traceA;edited();});
-        solveMessage=label("");box->addWidget(solveMessage);button(box,"计算 A → B",[this]{solve();});answer=new Replay(rules);box->addWidget(answer);answer->hide();answer->practice=[this](QString s){practice(s);};
+        solveMessage=label("");box->addWidget(solveMessage);auto* compute=line(box);budget=new QComboBox;budget->addItem("搜索 6 秒","6000");budget->addItem("搜索 20 秒","20000");budget->addItem("搜索 60 秒","60000");compute->addWidget(budget);
+        button(compute,"计算 A → B",[this]{solve();});button(compute,"取消",[this]{if(worker->isRunning()&&cancellation){cancellation->cancel();++revision;solveMessage->setText("已取消本次计算。");}});answer=new Replay(rules);box->addWidget(answer);answer->hide();answer->practice=[this](QString s){practice(s);};
         worker=new QFutureWatcher<Result>(this);connect(worker,&QFutureWatcher<Result>::finished,this,[this]{
             if(worker->property("revision").toInt()!=revision)return;
             const auto result=worker->result();if(!result.error.isEmpty()){solveMessage->setText(result.error);return;}
@@ -311,17 +394,47 @@ class Window final : public QWidget {
         auto*box=tab(tabs,"计时与榜单");player=new QLineEdit(db.value("player","我").toString());player->setPlaceholderText("本地玩家");box->addWidget(player);
         connect(player,&QLineEdit::editingFinished,this,[this]{db.setValue("player",key(player->text()));showScores();});
         scrambleText=label("");box->addWidget(scrambleText);clockText=label("0:00.00");clockText->setStyleSheet("font-size:32px;font-weight:600");box->addWidget(clockText);
-        auto*r=line(box);button(r,"开始 / 停止",[this]{if(stopwatch.isValid()){auto time=stopwatch.elapsed();stopwatch.invalidate();clockText->setText(formatTime(time));record("实物",time,timerMix);newTimerMix();}else stopwatch.start();});
+        inspection=new QCheckBox("计入 15 秒观察");box->addWidget(inspection);
+        auto*r=line(box);button(r,"开始 / 停止",[this]{
+            if(!stopwatch.isValid()){timePlayer=key(player->text());timePenalty="OK";inspecting=inspection->isChecked();stopwatch.start();return;}
+            const auto time=stopwatch.elapsed();
+            if(inspecting){timePenalty=time>=17000?"DNF":time>=15000?"+2":"OK";inspecting=false;stopwatch.restart();return;}
+            stopwatch.invalidate();clockText->setText(timePenalty=="DNF"?QString("DNF"):formatTime(time+(timePenalty=="+2"?2000:0)));record("physical",time,timerMix,timePenalty,timePlayer);newTimerMix();
+        });
         button(r,"换打乱",[this]{if(!stopwatch.isValid())newTimerMix();});
-        clockTicker.setInterval(48);connect(&clockTicker,&QTimer::timeout,this,[this]{if(stopwatch.isValid())clockText->setText(formatTime(stopwatch.elapsed()));});clockTicker.start();
-        srMode=new QComboBox;srMode->addItems({"全部模式","实物","虚拟"});box->addWidget(srMode);stats=label("");box->addWidget(stats);scores=new QTableWidget(0,3);scores->setHorizontalHeaderLabels({"用时","模式","日期"});scores->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
-        scores->setEditTriggers(QAbstractItemView::NoEditTriggers);box->addWidget(scores);connect(srMode,&QComboBox::currentIndexChanged,this,[this]{showScores();});
+        clockTicker.setInterval(48);connect(&clockTicker,&QTimer::timeout,this,[this]{if(stopwatch.isValid())clockText->setText((inspecting?"观察 ":"")+formatTime(stopwatch.elapsed()));});clockTicker.start();
+        srMode=new QComboBox;srMode->addItems({"全部模式","实物","虚拟"});box->addWidget(srMode);everyone=new QCheckBox("全部本地玩家");box->addWidget(everyone);connect(everyone,&QCheckBox::toggled,this,[this]{showScores();});
+        stats=label("");box->addWidget(stats);scores=new QTableWidget(0,4);scores->setHorizontalHeaderLabels({"用时","玩家","模式","日期"});scores->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+        scores->setEditTriggers(QAbstractItemView::NoEditTriggers);scores->setSelectionBehavior(QAbstractItemView::SelectRows);box->addWidget(scores);
+        auto* actions=line(box);for(auto penalty:QStringList{"OK","+2","DNF",""})button(actions,penalty.isEmpty()?"删除":penalty,[this,penalty]{changeScore(penalty);});
+        auto* files=line(box);button(files,"导出成绩",[this]{transfer(true);});button(files,"导入成绩",[this]{transfer(false);});connect(srMode,&QComboBox::currentIndexChanged,this,[this]{showScores();});
     }
 public:
+    bool exercise(const QString &folder){
+        resize(390,844);show();
+        const bool save=!folder.isEmpty();
+        if(save && !QDir().mkpath(folder))return false;
+        auto snapshot=[&](const QString &name){QApplication::processEvents();return !save||grab().save(QDir(folder).filePath(name+".png"));};
+        for(const auto &model:QStringList{"333","222","pyram","clock","sq1","mirror","band222","gearshift"}){
+            const int i=catalog->findData(model);if(i<0)return false;catalog->setCurrentIndex(i);QApplication::processEvents();
+            if(lessons.isEmpty()||!snapshot(model+"-practice"))return false;
+            tabs->setCurrentIndex(1);showCourse(0);
+            if(!snapshot(model+"-lesson"))return false;
+            const auto course=lessons.first().toMap();
+            practice(course["start"].toString());for(const auto& step:Rules::strings(course["moves"])){
+                try{state=rules.call("turn",id,{state,step}).toString();}catch(...){return false;}
+            }
+            if(state!=course["target"].toString())return false;
+            tabs->setCurrentIndex(2);targetChoice->setCurrentIndex(0);drawEdit();
+            if(!snapshot(model+"-editor"))return false;
+        }
+        return true;
+    }
+    ~Window() override {if(cancellation)cancellation->cancel();}
     Window(){
         setWindowTitle("Cube · 魔方练习台");auto *root=new QVBoxLayout(this);root->setContentsMargins(8,8,8,8);
-        catalog=new QComboBox;for(const auto &v:rules.call("catalog").toList()){auto e=v.toMap();catalog->addItem(e["name"].toString(),e["id"]);}
-        root->addWidget(catalog);tabs=new QTabWidget;root->addWidget(tabs);buildPlay();buildLearn();buildSolve();buildTime();
+        catalog=new QComboBox;for(const auto &v:rules.call("catalog").toList()){auto e=v.toMap();builtinIds<<e["id"].toString();catalog->addItem(e["name"].toString(),e["id"]);}
+        auto *bar=line(root);bar->addWidget(catalog,1);auto *about=new QToolButton;about->setText("ⓘ");about->setAccessibleName("开源组件与许可");bar->addWidget(about);connect(about,&QToolButton::clicked,this,[this]{notices();});tabs=new QTabWidget;root->addWidget(tabs);buildPlay();buildLearn();buildSolve();buildTime();
         connect(catalog,&QComboBox::currentIndexChanged,this,[this]{loadModel();});
         connect(tabs,&QTabWidget::currentChanged,this,[this](int index){if(index!=1)lessonReplay->stop();if(index!=2)answer->stop();});
         resize(520,740);loadModel();
@@ -348,7 +461,9 @@ int main(int argc,char **argv){
                 if(scrambled!=goal||engine.call("lessons",id).toList().isEmpty())return 4;
                 qInfo()<<id<<"native rules and A→B passed";
             }
-            Window window;window.show();app.processEvents();return 0;
+            QTemporaryDir isolated;QSettings::setPath(QSettings::NativeFormat,QSettings::UserScope,isolated.path());app.setApplicationName("CubeSelfTest");
+            const auto args=app.arguments();const int capture=args.indexOf("--capture-dir");Window window;
+            return window.exercise(capture<0?QString():args.value(capture+1))?0:5;
         }
         Window w;w.show();return app.exec();
     }catch(const std::exception &e){qCritical("%s",e.what());return 1;}

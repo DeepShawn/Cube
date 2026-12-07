@@ -3,14 +3,19 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['native/**', '.github/workflows/native-build.yml', 'src/**', 'public/models/**', 'package*.json', 'vendor/liquid-ui', '.gitmodules']
+    paths: ['scripts/**', 'data/chains/**', 'notices/**', 'native/**', '.github/workflows/native-build.yml', 'src/**', 'public/models/**', 'package*.json', 'vendor/liquid-ui', '.gitmodules']
   pull_request:
-    paths: ['native/**', '.github/workflows/native-build.yml', 'src/**', 'public/models/**', 'package*.json', 'vendor/liquid-ui', '.gitmodules']
+    paths: ['scripts/**', 'data/chains/**', 'notices/**', 'native/**', '.github/workflows/native-build.yml', 'src/**', 'public/models/**', 'package*.json', 'vendor/liquid-ui', '.gitmodules']
 permissions:
   contents: read
+concurrency:
+  group: cube-native-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   native:
     name: ${{ matrix.platform }}
+    permissions:
+      contents: write
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -86,13 +91,13 @@ jobs:
           Copy-Item build/Cube.exe packaged/
           windeployqt --release --no-translations packaged/Cube.exe
           $env:QT_QPA_PLATFORM = 'offscreen'
-          $run = Start-Process -FilePath packaged/Cube.exe -ArgumentList '--self-test' -Wait -PassThru
+          $run = Start-Process -FilePath packaged/Cube.exe -ArgumentList '--self-test','--capture-dir','packaged/qa' -Wait -PassThru
           if ($run.ExitCode -ne 0) { exit $run.ExitCode }
       - if: matrix.platform == 'Linux-test'
         run: |
           cmake -S native -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
           cmake --build build --parallel 3
-          QT_QPA_PLATFORM=offscreen build/Cube --self-test
+          QT_QPA_PLATFORM=offscreen build/Cube --self-test --capture-dir packaged/qa
       - if: matrix.target == 'android'
         shell: bash
         run: |
@@ -148,9 +153,28 @@ jobs:
               xcrun simctl io "$device" screenshot packaged/iOS-simulator-initial.png
             fi
           done
-      - if: matrix.platform != 'Linux-test'
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
           name: Cube-${{ matrix.platform }}
           path: packaged/
           if-no-files-found: error
+      - name: Publish the native review download
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && (matrix.platform == 'Android-ARM64' || matrix.platform == 'Windows-x64' || matrix.platform == 'iOS')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="review-${GITHUB_SHA:0:12}"
+          case "${{ matrix.platform }}" in
+            Android-ARM64) files=(packaged/Cube-Android-arm64-v8a.apk) ;;
+            Windows-x64)
+              python -c "import shutil; shutil.make_archive('Cube-Windows-x64','zip','packaged')"
+              files=(Cube-Windows-x64.zip)
+              ;;
+            iOS) files=(packaged/Cube-iOS-unsigned.ipa packaged/Cube-iOS-simulator.zip) ;;
+          esac
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" --target "$GITHUB_SHA" --prerelease --title "Cube · ${GITHUB_SHA:0:12}" --notes "Android ARM64 调试 APK、Windows x64 便携包及 iOS 模拟器 / 未签名设备构建按平台通过构建后陆续上传。" || gh release view "$tag" >/dev/null
+          fi
+          gh release upload "$tag" "${files[@]}" --clobber

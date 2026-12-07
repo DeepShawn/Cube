@@ -24,6 +24,19 @@ export function GlassCard({ children, ...props }) {
   );
 }
 
+export function Disclosure({ title, children, className }) {
+  const [expanded, setExpanded] = React.useState(false);
+  const panelId = React.useId();
+  return (
+    <GlassCard className={className}>
+      <Button aria-controls={panelId} aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+        {title}
+      </Button>
+      <div id={panelId} hidden={!expanded}>{expanded && children}</div>
+    </GlassCard>
+  );
+}
+
 export function GlassTabs({ options, ...props }) {
   return <TabBar items={options} {...props} />;
 }

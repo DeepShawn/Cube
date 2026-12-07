@@ -1,22 +1,53 @@
 # Cube
 
-一个面向 Web、原生 Android、原生 iOS 和原生 Windows 的魔方工具库。目标是让每个可查证的型号都有配套教程、公式演示、互动练习、计时、本地成绩，以及从实物局面还原或拧到自定义目标的步骤。
+Cube 帮你把手中的魔方拧到指定局面。选定型号后，可以学公式、播放示例、接手练习、记录实物或虚拟成绩，也可以分别录入起点 A 和目标 B，让设备计算每一步。
 
-[阅读完整开发计划与手机验收清单](docs/plan/roadmap.md)
+[打开 Web 版](https://deepshawn.github.io/Cube/) · [浏览魔方目录](https://deepshawn.github.io/Cube/#catalog) · [下载离线网页](https://deepshawn.github.io/Cube/Cube.html) · [原生审查包](https://github.com/DeepShawn/Cube/releases)
 
-**首个交付里程碑**　完成二阶、三阶和金字塔的 Web 审查版，直接引用 [DeepShawn/liquid-glass](https://github.com/DeepShawn/liquid-glass)。功能验收后合并到 `main`，发布 GitHub Pages 供 DeepShawn 审查。三个桌面或移动客户端均采用各平台的原生界面，并在安装包内提供离线核心功能。
+## 手机审查入口
 
-## W1 · 三阶 Web 版本
+| 想试什么 | 从这里开始 |
+| --- | --- |
+| 从口诀学到实际转动 | [三阶分层教程](https://deepshawn.github.io/Cube/#learn/333)，选择一段公式，播放或单步回放，再从当前步骤接手练习 |
+| 给实物找解法 | [三阶点色](https://deepshawn.github.io/Cube/#solve/333)，选起点 A，按固定握法输入六面。目标 B 默认复原，也可独立改色 |
+| 在单色魔方上复原形状 | [镜面三阶](https://deepshawn.github.io/Cube/#solve/mirror)，测量六个中心厚度和中层宽度，然后按厚度录入可见块面 |
+| 操作不同的真实机构 | [魔表](https://deepshawn.github.io/Cube/#play/clock)、[Square-1](https://deepshawn.github.io/Cube/#play/sq1)、[双联块捆绑二阶](https://deepshawn.github.io/Cube/#play/band222)、[Gear Shift](https://deepshawn.github.io/Cube/#play/gearshift) |
+| 从一个高阶局面转到另一个 | [四阶求解](https://deepshawn.github.io/Cube/#solve/pg-4x4x4)，轮流编辑 A、B，可按面放大。解答提供回放和直接跳到末步 |
+| 看同一型号的本地成绩 | 在该型号进入“计时与成绩”，选择实物或虚拟、玩家，查看单次和 Ao5，支持 JSON 导出与恢复 |
 
-练习台包含三维手势转层、撤销与重做、七阶段中文教学、双状态点色求解、实物与虚拟计时、本地排行榜和成绩导入导出。三阶求解在设备本地运行。二阶、金字塔及正式 Pages 审查发布列入 W2。
+## 型号与求解范围
 
-使用 Node.js 24，在仓库目录运行以下命令。组件子模块固定到 DeepShawn/liquid-glass 的具体提交。
+当前有 **110 款可交互型号**。其中 8 款有专用界面，其余 102 款使用各自的真实转轴、切层和贴纸置换。标准正阶覆盖二阶到四十阶的每个整数阶数。目录同时维护有出处的收藏资料和别名，同一魔方的不同地区名称可对应同一个模型。
+
+| 用户独立录入 A、B 后怎样计算 | 型号数 | 范围与限制 |
+| --- | ---: | --- |
+| 专用或构造式算法 | 48 | 八款专用界面、四至四十阶、斜转、五魔方、面转八面体。解答在本机逐步复核。高阶路径可达数万步 |
+| 预计算轨道表 | 28 | 包含九款长方体及恐龙、直升机、钻石斜转等。以该模型支持的转动生成路径。部分相同颜色的块需要回溯，计算可能超时 |
+| 逐层搜索 | 34 | 包含高阶五魔方和部分复合切割型号。越深的手录局面越难计算。由练习页载入的局面保留动作历史，可直接构造路径 |
+
+各几何型号各有三段可逐步回放的例题，内容依该型号的转轴、相交层及实际受影响的贴片生成。直升机类展示整步定位转，长方体展示保持长方体外形的转法。实物的部分错切、随意变形分支、仅有收藏资料的型号，以及每一款异形的完整人工复原课程，仍有待扩展。
+
+型号定义见 [生成脚本](scripts/models.mjs)、[几何目录](src/catalog/registry.json)与[参考资料原始索引](src/catalog/references.json)。
+
+## Web 与原生端
+
+Web 的**操作按钮**直接导入 DeepShawn/liquid-glass 的 GlassButton。导航、卡片、分段选择、输入框、选择器、开关等其余通用界面控件来自 DeepShawn/LiquidUI。魔方贴纸、轮廓和刻度由专用模型绘制。两个仓库均锁定为 Git 子模块。
+
+Android、iOS 与 Windows 编译同一份 C++ / Qt 6 原生客户端。通过 Qt Widgets 接收本机触摸和键盘事件，通过 QPainter 与 LiquidUI 的 C++ 光栅接口绘制，动作按钮在本机实现 liquid-glass 的按压和高光。课程、规则、模型和求解表随包分发。Qt 的本地脚本引擎只用于运行规则和求解。三端界面均不使用 WebView。Android 提供 ARM64 测试 APK，Windows 提供携带所需 DLL 的 x64 压缩包，iOS 提供模拟器构建和需自行签名的设备 IPA。[原生构建与使用说明](native/README.md)
+
+在线站首次加载并完成离线缓存后，可以断网重新打开。单文件 Cube.html 内含全部模型和求解 Worker，首次打开即可离线使用。网页版的成绩保存在当前浏览器和站点下；迁移浏览器、文件或设备时，可先导出 JSON。
+
+## 本地运行
+
+使用 Node.js 24，首次检出后初始化两个子模块。
 
 ```sh
-git submodule update --init
+git submodule update --init --recursive
 npm ci
 npm test
 npm run dev
 ```
 
-开发入口为终端显示地址的 `/Cube/`。运行 `npm run build` 生成可部署到 `/Cube/` 的 `dist/` 和单文件离线版 `portable/Cube-W1.html`。安装支持 JavaScript 的浏览器后即可打开单文件，成绩保存在当前浏览器的本地存储中。GitHub Actions 将两种构建一起上传为 `cube-web` 产物。
+开发入口使用终端显示地址的 `/Cube/`。执行 `npm run build` 得到 `dist/` 静态网站和 `portable/Cube.html` 单文件版。型号生成器读取锁定的 cubing.js 几何数据和已提交的轨道表，构建后在设备本地独立工作。
+
+[开发计划与验收场景](docs/plan/roadmap.md) · [自动化构建、测试与发布记录](https://github.com/DeepShawn/Cube/actions)

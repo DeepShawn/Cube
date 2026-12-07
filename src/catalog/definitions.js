@@ -5,7 +5,7 @@ const titles = {
 };
 export function modelTitle(name) {const n=name.match(/^(\d+)x\1x\1$/);return titles[name] || (n ? n[1]+' 阶魔方' : name);}
 export function familyOf(name,desc) {
-  if (/^\d+x/.test(name)) return '正阶';
+  if (/^(\d+)x\1x\1$/.test(name)) return '正阶';
   return ({c:'立方异形',t:'四面体',o:'八面体',d:'十二面体',i:'二十面体'})[desc[0]] || '特殊机构';
 }
 export const featured=[

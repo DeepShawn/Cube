@@ -3,6 +3,7 @@ import Cube from 'cubejs'
 import {MIRROR_LESSONS} from '../src/mirror/lessons.js'
 import {calibrationError} from '../src/mirror/geometry.js'
 import {mechanics} from './mechanical.js'
+import {buildCatalogCourses} from '../src/catalog/courses.js'
 import {special} from './special.js'
 import { SOLVED, FACES, applyMove, scramble, validate, invert, applyMoves } from '../src/cube.js'
 import { computeSolution } from '../src/solve-worker.js'
@@ -40,14 +41,10 @@ function geometry(op,id,args) {
   if(op==='solve')return solveCatalog(model,decode(args[0]),decode(args[1]),{
     budgetMs:Number(args[4]||6000), solveSkeleton:computeSolution,
     traceA:args[2]?JSON.parse(args[2]).map(parse):null,traceB:args[3]?JSON.parse(args[3]).map(parse):null}).map(token)
-  if(op==='lessons'){
-    const first=model.selectable[0], second=model.selectable.find(f=>f!==first)
-    const recipes=[[[first,1]],second?[[first,1],[second,1],[first,-1],[second,-1]]:[[first,-1]]]
-    return recipes.map((moves,i)=>{
-      const backwards=moves.slice().reverse().map(([f,p])=>[f,-p])
-      return {title:i?'两轴换位练习':'识别转层与还原',text:item.name+' · '+item.family+'。观察展开图上的 '+first+' 层'+(second?'与 '+second+' 层':'')+'。'+(i?'跟随四步交换子，观察哪些面片改变了位置。':'让该层的色块重新对齐相邻面。')+'操作后逐格对照各面的中心或基准色。本课演示这一局面的复原路径。',moves:moves.map(token),start:encode(applySequence(model,model.solved,backwards)),target:encode(model.solved)}
-    })
-  }
+  if(op==='lessons')return buildCatalogCourses(model,item).map(l=>({
+    title:l.title,text:[l.recognize,l.method,l.check].join('\n\n'),
+    moves:l.moves.map(token),start:encode(l.start),target:encode(l.target)
+  }))
 }
 import { liftPocket } from '../src/puzzles/pocket.js'
 import { solvePyraminx } from '../src/puzzles/pyraminx-search.js'
