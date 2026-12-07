@@ -14,6 +14,7 @@ class Board final : public QWidget {
     QVariantList polygons;
     QStringList palette;
     QStringList modelFaces;
+    QVariantMap dimensions;
     double zoom=1;
     QPointF offset, dragOffset;
     QWidget *tools;

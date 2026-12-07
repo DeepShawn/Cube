@@ -1,5 +1,8 @@
 // Runs inside Qt's ECMAScript engine on-device. UI, graphics, files and timing stay in C++.
 import Cube from 'cubejs'
+import {MIRROR_LESSONS} from '../src/mirror/lessons.js'
+import {calibrationError} from '../src/mirror/geometry.js'
+import {mechanics} from './mechanical.js'
 import {special} from './special.js'
 import { SOLVED, FACES, applyMove, scramble, validate, invert, applyMoves } from '../src/cube.js'
 import { computeSolution } from '../src/solve-worker.js'
@@ -49,8 +52,8 @@ function geometry(op,id,args) {
 import { liftPocket } from '../src/puzzles/pocket.js'
 import { solvePyraminx } from '../src/puzzles/pyraminx-search.js'
 
-const ids = ['333', '222', 'pyram', 'clock', 'sq1']
-const names = { '333': '三阶魔方', '222': '二阶魔方', pyram: '金字塔魔方', clock:'魔表', sq1:'Square-1' }
+const ids = ['333', '222', 'pyram', 'clock', 'sq1','mirror','band222','gearshift']
+const names = { '333': '三阶魔方', '222': '二阶魔方', pyram: '金字塔魔方', clock:'魔表', sq1:'Square-1',mirror:'镜面魔方',band222:'双联块捆绑二阶',gearshift:'变速齿轮魔方' }
 function definition(id) {
   return id === '333'
     ? { faceOrder: [...FACES], faceSize: 9, solved: SOLVED, turns: Object.fromEntries([...FACES].flatMap(f => [f,f+"'",f+'2']).map(m=>[m,true])) }
@@ -64,8 +67,8 @@ function move(id, state, m) {
   return id === '333' ? applyMove(state, m) : getPuzzle(id).apply(state, m)
 }
 function courses(id) {
-  if (id === '333') {
-    return LESSONS.flatMap(l => l.drills.map(d => ({
+  if (id === '333' || id==='mirror') {
+    return (id==='mirror'?MIRROR_LESSONS:LESSONS).flatMap(l => l.drills.map(d => ({
       title: l.title + ' · ' + d.title, text: [l.goal,l.hold,l.method,l.next,d.example].join('\n\n'),
       moves: d.moves, start: d.start, target: d.target
     })))
@@ -83,6 +86,12 @@ export function seedTables(json) {
 }
 export function invoke(op,id,...args) {
   if(op==='catalog') return ids.map(id=>({id,name:names[id]})).concat(catalog.map(({id,name})=>({id,name})))
+  if(id==='mirror'){
+    if(op==='lessons')return courses(id)
+    if(op==='calibrate')return calibrationError(JSON.parse(args[0]))||''
+    return invoke(op,'333',...args)
+  }
+  if(id==='gearshift'||id==='band222')return mechanics(id,op,args)
   if(id==='clock'||id==='sq1')return special(id,op,args)
   if(id.startsWith('pg-')) return geometry(op,id,args)
   const def=definition(id)

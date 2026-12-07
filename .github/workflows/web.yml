@@ -1,5 +1,6 @@
 name: Web build and tests
 on:
+  workflow_dispatch:
   push:
     branches: [main]
   pull_request:
@@ -26,3 +27,51 @@ jobs:
             dist/
             portable/Cube.html
           if-no-files-found: error
+
+  publish:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pages: write
+      id-token: write
+    concurrency:
+      group: cube-pages
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: cube-web
+          path: web-release
+      - name: Prepare static Pages content
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s web-release/dist/index.html
+          cp web-release/portable/Cube.html web-release/dist/Cube.html
+          touch web-release/dist/.nojekyll
+          export GIT_INDEX_FILE="$RUNNER_TEMP/cube-pages-index"
+          export GIT_WORK_TREE="$GITHUB_WORKSPACE/web-release/dist"
+          export GIT_DIR="$GITHUB_WORKSPACE/.git"
+          git read-tree --empty
+          (cd "$GIT_WORK_TREE" && git add -f --all .)
+          tree=$(git write-tree)
+          parents=()
+          if git ls-remote --exit-code --heads origin gh-pages >/dev/null; then
+            git fetch --no-tags origin refs/heads/gh-pages
+            parents=(-p FETCH_HEAD)
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          publish=$(git commit-tree "$tree" "${parents[@]}" -m "Publish Cube from $GITHUB_SHA")
+          git push origin "$publish:refs/heads/gh-pages"
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: web-release/dist
+      - name: Deploy the verified site to GitHub Pages
+        uses: actions/deploy-pages@v4
+    environment:
+      name: github-pages
+      url: https://deepshawn.github.io/Cube/

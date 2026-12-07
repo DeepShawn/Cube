@@ -1,6 +1,7 @@
 #include "board.hpp"
 #include <QMouseEvent>
 #include <QMap>
+#include <QVector3D>
 #include <QLineF>
 #include <cmath>
 #include <QToolButton>
@@ -34,15 +35,19 @@ QColor Board::color(QChar face) {
 }
 void Board::configure(QString id,const QVariantMap& def) {
     puzzle=id; faces=def["faces"].toStringList(); faceSize=def["size"].toInt();
-    palette=def["palette"].toStringList();polygons=def["polygons"].toList();modelFaces=def["touchTurns"].toStringList();zoom=1;offset={};rebuild();update();
+    dimensions=def["dimensions"].toMap();palette=def["palette"].toStringList();polygons=def["polygons"].toList();modelFaces=def["touchTurns"].toStringList();zoom=1;offset={};rebuild();update();
 }
-void Board::showState(QString next) { state=next; update(); }
+void Board::showState(QString next) { state=next;if(puzzle=="mirror")rebuild();update(); }
 void Board::resizeEvent(QResizeEvent* e) {
     QWidget::resizeEvent(e);tools->move(std::max(0,width()-tools->width()-3),3);glass={};rebuild();
 }
 void Board::rebuild() {
     tiles.clear();
     if(faces.isEmpty()) return;
+    if(puzzle=="gearshift"){
+        const double sz=std::min((width()-12.)/4.,(height()-30.)/2.);const double ox=(width()-sz*4)/2,oy=(height()-sz*2)/2;
+        for(int n=0;n<8;++n){QPainterPath p;p.addEllipse(QRectF(ox+n%4*sz+2,oy+n/4*sz+2,sz-4,sz-4));tiles<<p;}return;
+    }
     if(puzzle=="clock" || puzzle=="sq1"){
         const double diameter=std::min(width()/2.-12.,height()-58.);
         const double y=(height()-diameter)/2.+2;
@@ -74,6 +79,29 @@ void Board::rebuild() {
     if(block<=0) return;
     const double ox=(width()-block*(tetra?2:4))/2., oy=(height()-block*(tetra?2:3))/2.;
     const QMap<QString,QPoint> layout={{"U",{1,0}},{"L",{0,1}},{"F",{1,1}},{"R",{2,1}},{"B",{3,1}},{"D",{1,2}}};
+    if(puzzle=="mirror"&&state.size()==54){
+        const QVector3D ns[]={{0,1,0},{1,0,0},{0,0,1},{0,-1,0},{-1,0,0},{0,0,-1}};
+        const QVector3D rs[]={{1,0,0},{0,0,-1},{1,0,0},{1,0,0},{0,0,1},{-1,0,0}};
+        const QVector3D ds[]={{0,0,1},{0,-1,0},{0,-1,0},{0,0,-1},{0,-1,0},{0,-1,0}};
+        const int defaults[]={9,12,15,27,24,21};const QString codes="URFDLB";
+        const double middle=dimensions.value("center",18).toDouble();double maxDim=middle;
+        for(int f=0;f<6;++f)maxDim=std::max(maxDim,dimensions.value(codes.mid(f,1),defaults[f]).toDouble());
+        const double unit=(block-4)/(1.+2*maxDim/middle);
+        for(int f=0;f<6;++f)for(int i=0;i<9;++i){
+            const int col=i%3-1,row=i/3-1;const auto q=ns[f]+rs[f]*col+ds[f]*row;
+            auto span=[&](QVector3D dir,int sign){
+                if(!sign)return QPair<double,double>(-.5,.5);
+                int n=0;while(n<6&&ns[n]!=dir*sign)++n;
+                const int ix=n*9+3*(qRound(QVector3D::dotProduct(q,ds[n]))+1)+qRound(QVector3D::dotProduct(q,rs[n]))+1;
+                int origin=codes.indexOf(state[ix]);if(origin<0)origin=n;
+                const double extent=dimensions.value(codes.mid(origin,1),defaults[origin]).toDouble()/middle;
+                return sign<0?QPair<double,double>(-.5-extent,-.5):QPair<double,double>(.5,.5+extent);
+            };
+            const auto x=span(rs[f],col), y=span(ds[f],row);const QPoint slot=layout.value(codes.mid(f,1));
+            QPainterPath p;p.addRoundedRect(QRectF(ox+block*(slot.x()+.5)+unit*x.first+.4,oy+block*(slot.y()+.5)+unit*y.first+.4,unit*(x.second-x.first)-.8,unit*(y.second-y.first)-.8),1.5,1.5);tiles<<p;
+        }
+        return;
+    }
     const int order=qRound(qSqrt(faceSize));
     for (int f=0;f<faces.size();++f) {
         const QPoint slot=tetra?QPoint(f%2,f/2):layout.value(faces[f]);
@@ -108,6 +136,22 @@ void Board::paintEvent(QPaintEvent*) {
         glass=QImage(reinterpret_cast<const uchar*>(source.pixels()),width(),height(),QImage::Format_ARGB32).copy();
     }
     p.drawImage(QPoint(0,0),glass);p.translate(offset);p.scale(zoom,zoom);
+    if(puzzle=="gearshift"){
+        const QStringList corner={"URF","UFL","ULB","UBR","DFR","DLF","DBL","DRB"};const int count[]={8,5,8,5,5,8,5,8};
+        for(int n=0;n<tiles.size()&&n<state.size();++n){const QRectF r=tiles[n].boundingRect();const auto c=r.center();const double rad=r.width()/2;
+            QPolygonF gear;for(int i=0;i<count[n]*4;i++){auto l=QLineF::fromPolar(rad*(i%4==1||i%4==2?.99:.8),90.-360.*(double(i)/4+state[n].digitValue())/count[n]);l.translate(c);gear<<l.p2();}
+            p.setPen(QPen(QColor("#30483e"),1));p.setBrush(QColor(n%2?"#cadce9":"#e4d9b9"));p.drawPolygon(gear);
+            QLineF mark=QLineF::fromPolar(rad*.67,90.-360.*state[n].digitValue()/count[n]);mark.translate(c);p.setPen(QPen(QColor("#a13f39"),2));p.drawLine(mark);
+            p.setPen(QColor("#152d24"));p.drawText(r.adjusted(0,rad*.5,0,0),Qt::AlignCenter,corner[n]+" · "+state.mid(n,1));}
+        return;
+    }
+    if(puzzle=="mirror"){
+        const QString keys="URFDLB";const int defaults[]={9,12,15,27,24,21};
+        for(int i=0;i<tiles.size()&&i<state.size();++i){const auto b=tiles[i].boundingRect();const int rank=std::max(0,int(keys.indexOf(state[i])));
+            QLinearGradient metal(b.topLeft(),b.bottomRight());metal.setColorAt(0,QColor("#f3f4f5"));metal.setColorAt(.35,QColor("#c0c5c9"));metal.setColorAt(1,QColor("#889198"));p.setBrush(metal);p.setPen(QPen(QColor("#41494e"),.8));p.drawPath(tiles[i]);
+            if(b.width()*zoom>11&&b.height()*zoom>10){QFont f=p.font();f.setPixelSize(std::max(5,int(std::min(10.,std::min(b.width()*.48,b.height()*.6)))));p.setFont(f);p.setPen(QColor("#253037"));p.drawText(b,Qt::AlignCenter,dimensions.value(keys.mid(rank,1),defaults[rank]).toString());}
+        }return;
+    }
     if(puzzle=="clock" || puzzle=="sq1"){
         p.setPen(QColor("#142e27"));
         const auto labels=puzzle=="clock"?QStringList{"正面","背面"}:QStringList{"上层 · 正视","下层 · 正视"};
@@ -141,8 +185,18 @@ void Board::paintEvent(QPaintEvent*) {
         }
         return;
     }
+    QStringList bandMarks;
+    if(puzzle=="band222"&&state.size()==24){
+        bandMarks=QStringList(24,QString());const int corners[8][3]={{3,4,9},{2,8,17},{0,16,21},{1,20,5},{13,11,6},{12,19,10},{14,23,18},{15,7,22}};
+        for(const auto &slot:corners){QString c;for(int s:slot)c+=state[s];std::sort(c.begin(),c.end());
+            const QString mark=(c=="DFL"||c=="BDL")?"A":(c=="BRU"||c=="BDR")?"B":"";
+            for(int s:slot)bandMarks[s]=mark;}
+    }
     for(int i=0;i<tiles.size() && i<state.size();++i){
         p.setPen(QPen(QColor("#38433f"),polygons.isEmpty()?.9:.45/zoom)); p.setBrush(palette.isEmpty()?(puzzle=="pyram"&&state[i]=='L'?QColor("#537fcd"):color(state[i])):QColor(palette.value(state[i].unicode()-65)));p.drawPath(tiles[i]);
+        if(!bandMarks.value(i).isEmpty()){
+            p.setPen(QColor("#122f27"));p.drawText(tiles[i].boundingRect(),Qt::AlignCenter,bandMarks[i]);
+        }
         if(faceSize>0 && i%faceSize==faceSize/2 && (puzzle=="333" || puzzle=="pyram")){
             p.setPen(QColor("#18231e"));p.drawText(tiles[i].boundingRect(),Qt::AlignCenter,faces.value(i/faceSize));
         }
@@ -165,7 +219,10 @@ void Board::mouseReleaseEvent(QMouseEvent* e){
     if(zoom>1 && (e->position()-start).manhattanLength()>7){startIndex=-1;return;}
     if(startIndex<0 || startIndex>=tiles.size())return;
     if(selectTile && hit(e->position())==startIndex)selectTile(startIndex);
-    else if(turn && puzzle=="clock") {
+    else if(turn && puzzle=="gearshift"){
+        const QStringList corner={"URF","UFL","ULB","UBR","DFR","DLF","DBL","DRB"};
+        turn(corner[startIndex].left(1)+(e->position().x()<start.x()-12?"'":""));
+    }else if(turn && puzzle=="clock") {
         const QStringList group={"UL","U","UR","L","ALL","R","DL","D","DR"};
         if(startIndex>=9)turn("y2");turn(group[startIndex%9]+(e->position().x()<start.x()-12?"1-":"1+"));if(startIndex>=9)turn("y2");
     } else if(turn && puzzle=="sq1"){

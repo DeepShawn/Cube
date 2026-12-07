@@ -7,6 +7,11 @@
 #include <QFutureWatcher>
 #include <QGridLayout>
 #include <QHeaderView>
+#include <QDoubleSpinBox>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QFormLayout>
+#include <QMessageBox>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QLabel>
@@ -23,12 +28,16 @@
 #include <QVariantAnimation>
 #include <QVector>
 #include <algorithm>
+#include <cmath>
+#include <QEnterEvent>
+#include <QMouseEvent>
 #include <stdexcept>
 #include <QtConcurrent>
 #include <QElapsedTimer>
 #include "board.hpp"
 #include "engine.hpp"
 #include "paint.hpp"
+#include "liquid-style.hpp"
 
 namespace {
 QString formatTime(qint64 ms) {
@@ -38,20 +47,32 @@ class GlassAction final : public QPushButton {
     QVariantAnimation pulse;
     qreal amount=0;
     QImage surface;
+    double lightAngle=-0.785398;
+    bool hovering=false;
 protected:
     void paintEvent(QPaintEvent*) override {
         QPainter p(this); p.setRenderHint(QPainter::Antialiasing);
-        const QRectF body=QRectF(rect()).adjusted(3-amount*1.8,3-amount*1.8,-3+amount*1.8,-3+amount*1.8);
+        // liquid-glass GlassLayer grows to 1.04 on hover, 1.08 on press,
+        // capped at six pixels. The native impact and label remain accessible.
+        QRectF body=QRectF(rect()).adjusted(4,3,-4,-3);
+        const double dx=std::min(3.,body.width()*.04*amount),dy=std::min(3.,body.height()*.04*amount);
+        body.adjust(-dx,-dy,dx,dy);
         if(surface.size()!=size()&&width()>0&&height()>0){
             liquidui::Paint optics;optics.begin(width(),height(),1,liquidui::rgb(0xedf3ef));
             const liquidui::Rect canvas{0,0,float(width()),float(height())};
             optics.gradient(canvas,9,115,{{liquidui::rgb(0xb9dbca),0},{liquidui::rgb(0xe4eaf5),1}});
-            optics.glass(canvas.inset(1,1),11,liquidui::rgb(0xffffff,.23f));
+            optics.glass(canvas.inset(1,1),canvas.h/2,liquidui::rgb(0xffffff,.23f),3,9,1.05f,.12f,1,.36f,1.35f,1,float(lightAngle));
             surface=QImage(reinterpret_cast<const uchar*>(optics.pixels()),width(),height(),QImage::Format_ARGB32).copy();
         }
-        QPainterPath clip;clip.addRoundedRect(body,11,11);p.setClipPath(clip);p.drawImage(body,surface);
-        p.setClipping(false);p.setBrush(Qt::NoBrush);p.setPen(QPen(hasFocus()?QColor("#367e6a"):QColor("#a4c3b6"),hasFocus()?2:1));p.drawRoundedRect(body,11,11);
+        QPainterPath clip;clip.addRoundedRect(body,body.height()/2,body.height()/2);p.setClipPath(clip);p.drawImage(body,surface);
+        p.setClipping(false);p.setBrush(Qt::NoBrush);p.setPen(QPen(hasFocus()?QColor("#367e6a"):QColor("#a4c3b6"),hasFocus()?2:1));p.drawRoundedRect(body,body.height()/2,body.height()/2);
         p.setPen(isEnabled()?QColor("#183c31"):QColor("#87958e"));p.drawText(rect(),Qt::AlignCenter,text());
+    }
+    void enterEvent(QEnterEvent* e) override {QPushButton::enterEvent(e);hovering=true;animate(.5);}
+    void leaveEvent(QEvent* e) override {QPushButton::leaveEvent(e);hovering=false;if(!isDown())animate(0);}
+    void mousePressEvent(QMouseEvent* e) override {
+        const QPointF delta=e->position()-rect().center();lightAngle=std::round(std::atan2(delta.y(),delta.x())*360/3.141592653589793)*3.141592653589793/360;
+        surface={};QPushButton::mousePressEvent(e);
     }
     void animate(qreal to){pulse.stop();pulse.setStartValue(amount);pulse.setEndValue(to);pulse.start();}
 public:
@@ -60,7 +81,7 @@ public:
         pulse.setDuration(250);pulse.setEasingCurve(QEasingCurve::OutCubic);
         connect(&pulse,&QVariantAnimation::valueChanged,this,[this](const QVariant& v){amount=v.toDouble();update();});
         connect(this,&QPushButton::pressed,this,[this]{animate(1);});
-        connect(this,&QPushButton::released,this,[this]{animate(0);});
+        connect(this,&QPushButton::released,this,[this]{animate(hovering?.5:0);});
     }
 };
 QLabel* label(const QString &text) {auto *l=new QLabel(text);l->setWordWrap(true);l->setTextFormat(Qt::PlainText);return l;}
@@ -70,7 +91,7 @@ QPushButton* button(QLayout *row,const QString &s,std::function<void()> fn){
 QHBoxLayout* line(QVBoxLayout* parent){auto *r=new QHBoxLayout; r->setSpacing(4);parent->addLayout(r);return r;}
 QVBoxLayout* tab(QTabWidget* tabs,const QString &name){
     auto *sc=new QScrollArea; sc->setWidgetResizable(true);sc->setFrameShape(QFrame::NoFrame);
-    auto *body=new QWidget; auto *layout=new QVBoxLayout(body);layout->setContentsMargins(8,8,8,8);layout->setAlignment(Qt::AlignTop);
+    auto *body=new QFrame;body->setObjectName("cubeCard");body->setFrameShape(QFrame::StyledPanel);auto *layout=new QVBoxLayout(body);layout->setContentsMargins(8,8,8,8);layout->setAlignment(Qt::AlignTop);
     sc->setWidget(body);tabs->addTab(sc,name);return layout;
 }
 
@@ -137,6 +158,7 @@ class Window final : public QWidget {
     QTableWidget *scores;
     QGridLayout *turns;
     QWidget *pinControls;
+    QPushButton *calibrate;
     QList<QCheckBox*> pins;
     QComboBox *wheel;
     QLabel *editHint,*playHint;
@@ -161,6 +183,11 @@ class Window final : public QWidget {
         try { next=rules.call("turn",id,{state,m}).toString(); }
         catch(const std::exception &e) { playStatus->setText(QString::fromUtf8(e.what()).section('\n',0,0));return; }
         if(ranked && !virtualTime.isValid())virtualTime.start();
+        if(id=="clock"&&m=="y2"){
+            QStringList raised;for(auto *pin:pins)if(pin->isChecked())raised<<pin->text();
+            const auto flipped=Rules::strings(rules.call("pins",id,{raised.join(',')}));
+            for(auto *pin:pins)pin->setChecked(flipped.contains(pin->text()));
+        }
         state=next;trail=trail.mid(0,pos+1);history=history.mid(0,pos);trail<<state;history<<m;++pos;
         if(ranked&&state==solved){record("虚拟",virtualTime.elapsed(),mixed);ranked=false;virtualTime.invalidate();}
         status();
@@ -184,15 +211,22 @@ class Window final : public QWidget {
         for(Board* view:{playBoard,editBoard})view->configure(id,def);
         rebuildTurns();colors->clear();
         const QMap<QString,QString> names={{"U","白"},{"R","红"},{"F","绿"},{"D","黄"},{"L","橙"},{"B","蓝"}};
-        const bool special=id=="clock"||id=="sq1";
+        const bool special=id=="clock"||id=="sq1"||id=="gearshift";
+        calibrate->setVisible(id=="mirror");
+        if(id=="mirror"){def["dimensions"]=db.value("mirror.dimensions",QVariantMap{{"U",9},{"R",12},{"F",15},{"D",27},{"L",24},{"B",21},{"center",18}});for(auto*view:{playBoard,editBoard})view->configure(id,def);}
         pinControls->setVisible(id=="clock");
         for(auto *pin:pins)pin->setChecked(false);
         editHint->setText(id=="clock"?"选择整点，点正、背面表盘录入。四个角的反面表针自动联动。":id=="sq1"?"选择实体角块或棱块，点上下层的 24 个扇区录入。角块连续占两格。点腰层切换方向。":"选择颜色，逐格填写 A、B。可放大并拖动展开图。");
         playHint->setText(id=="clock"?"y2 翻面。按钮上的字母代表拨针组，数字代表拨动的格数。也可独立设置四枚拨针，选择转轮后步进。":id=="sq1"?"(x,y) 分别转动上下层，一格为 30°。/ 翻转右半体，切线被角块挡住时先调整层位。":"点击展开图或用下方转层键操作。′ 为逆向，2 为半圈。用 ＋ 放大、拖动查看细节。");
+        if(id=="mirror"){
+            editHint->setText("从当前贴面的内切缝量到银色外表面，选相应的厚度再点格。数字单位为毫米，六个中心固定。");
+            playHint->setText("转层会改变轮廓。格上的数字是该银面厚度，左右、上下的块宽由同一实体的相邻面决定。按你的实物可校准七项尺寸。");
+        } else if(id=="band222"){playHint->setText("A、B 代表两条捆绑组。会切开任一组的层禁止转动；先移动其他自由层。");}
+        else if(id=="gearshift"){playHint->setText("八个角分别有 8 或 5 个齿。A 转动整体，其余字母代表拉开并只拨一侧。");editHint->setText("按角位逐个录齿位。大齿轮 0–7，小齿轮 0–4；0 表示与复原标记对齐。");}
         for(int i=0;i<faces.size();++i){
             const auto &f=faces[i];const bool geometric=id.startsWith("pg-");
             const auto base=id=="pyram"&&f=="L"?"蓝":names.value(f,f);
-            colors->addItem(special?def["labels"].toStringList().value(i):geometric?f:base+" · "+f,geometric||special?QString(QChar(65+i)):f);
+            colors->addItem(id=="mirror"?f+" · "+def["dimensions"].toMap()[f].toString()+" mm":special?def["labels"].toStringList().value(i):geometric?f:base+" · "+f,id=="gearshift"?QString::number(i):geometric||special?QString(QChar(65+i)):f);
             if(geometric)colors->setItemData(i,QColor(def["palette"].toStringList().value(i)),Qt::DecorationRole);
         }
         lessons=rules.call("lessons",id).toList();{QSignalBlocker block(chapters);chapters->clear();for(const auto& l:lessons)chapters->addItem(l.toMap()["title"].toString());}
@@ -225,9 +259,25 @@ class Window final : public QWidget {
             catch(const std::exception &e){return Result{{},QString::fromUtf8(e.what())};}
         }));
     }
+    void calibrateMirror(){
+        QDialog dialog(this);dialog.setWindowTitle("镜面尺寸 · 毫米");QFormLayout form(&dialog);
+        auto dimensions=def["dimensions"].toMap();const QStringList keys={"U","R","F","D","L","B","center"};QList<QDoubleSpinBox*> inputs;
+        for(const QString& k:keys){auto *s=new QDoubleSpinBox(&dialog);s->setRange(.1,500);s->setDecimals(1);s->setValue(dimensions[k].toDouble());inputs<<s;form.addRow(k=="center"?"中间切层宽":k+" 面厚度",s);}
+        QDialogButtonBox buttons(QDialogButtonBox::Ok|QDialogButtonBox::Cancel,&dialog);form.addRow(&buttons);
+        connect(&buttons,&QDialogButtonBox::accepted,&dialog,&QDialog::accept);connect(&buttons,&QDialogButtonBox::rejected,&dialog,&QDialog::reject);
+        if(dialog.exec()!=QDialog::Accepted)return;
+        for(int i=0;i<keys.size();++i)dimensions[keys[i]]=inputs[i]->value();
+        auto json=QString::fromUtf8(QJsonDocument::fromVariant(dimensions).toJson(QJsonDocument::Compact));
+        auto error=rules.call("calibrate","mirror",{json}).toString();
+        if(!error.isEmpty()){QMessageBox::information(this,"尺寸核对",error);return;}
+        db.setValue("mirror.dimensions",dimensions);def["dimensions"]=dimensions;
+        for(Board* board:{playBoard,editBoard})board->configure(id,def);
+        for(int i=0;i<faces.size();++i)colors->setItemText(i,faces[i]+" · "+dimensions[faces[i]].toString()+" mm");
+        showCourse(chapters->currentIndex());answer->hide();drawEdit();status();
+    }
     void buildPlay(){
         auto *box=tab(tabs,"练习");playStatus=label("");box->addWidget(playStatus);playBoard=new Board;box->addWidget(playBoard);
-        playBoard->turn=[this](QString m){onTurn(m);};playHint=label("");box->addWidget(playHint);
+        playBoard->turn=[this](QString m){onTurn(m);};playHint=label("");box->addWidget(playHint);calibrate=button(box,"校准镜面尺寸",[this]{calibrateMirror();});
         pinControls=new QWidget;auto *pinBox=new QVBoxLayout(pinControls);pinBox->setContentsMargins(0,0,0,0);auto *pinRow=line(pinBox);
         for(auto name:QStringList{"UL","UR","DL","DR"}){auto *pin=new QCheckBox(name);pins<<pin;pinRow->addWidget(pin);}
         auto *wheels=line(pinBox);wheel=new QComboBox;wheel->addItems({"UL","UR","DL","DR"});wheels->addWidget(wheel);
@@ -246,7 +296,7 @@ class Window final : public QWidget {
     void buildSolve(){
         auto*box=tab(tabs,"点色求解");auto*r=line(box);targetChoice=new QComboBox;targetChoice->addItems({"起点 A","目标 B"});colors=new QComboBox;r->addWidget(targetChoice);r->addWidget(colors);
         editHint=label("");box->addWidget(editHint);editBoard=new Board;box->addWidget(editBoard);
-        editBoard->selectTile=[this](int i){if(id=="333"&&i%9==4)return;auto &s=targetChoice->currentIndex()?b:a;const auto ink=colors->currentData().toString();if(i>=0&&i<s.size()&&!ink.isEmpty()){if(id=="clock"||id=="sq1")s=rules.call("edit",id,{s,QString::number(i),QString::number(ink.front().unicode()-65)}).toString();else s[i]=ink.front();
+        editBoard->selectTile=[this](int i){if((id=="333"||id=="mirror")&&i%9==4)return;auto &s=targetChoice->currentIndex()?b:a;const auto ink=colors->currentData().toString();if(i>=0&&i<s.size()&&!ink.isEmpty()){if(id=="clock"||id=="sq1")s=rules.call("edit",id,{s,QString::number(i),QString::number(ink.front().unicode()-65)}).toString();else s[i]=ink.front();
             (targetChoice->currentIndex()?traceB:traceA).clear();edited();}};
         connect(targetChoice,&QComboBox::currentIndexChanged,this,[this]{drawEdit();});
         auto*c=line(box);button(c,"用练习局面",[this]{(targetChoice->currentIndex()?b:a)=state;(targetChoice->currentIndex()?traceB:traceA)=currentTrace();edited();});button(c,"重置所选",[this]{(targetChoice->currentIndex()?b:a)=solved;(targetChoice->currentIndex()?traceB:traceA)="[]";edited();});button(c,"复制 A 到 B",[this]{b=a;traceB=traceA;edited();});
@@ -279,7 +329,7 @@ public:
 };
 }
 int main(int argc,char **argv){
-    QApplication app(argc,argv);QCoreApplication::setOrganizationName("DeepShawn");QCoreApplication::setApplicationName("Cube");
+    QApplication app(argc,argv);app.setStyle(new LiquidStyle);QCoreApplication::setOrganizationName("DeepShawn");QCoreApplication::setApplicationName("Cube");
     try{
         if(app.arguments().contains("--self-test")){
             Rules engine(true);

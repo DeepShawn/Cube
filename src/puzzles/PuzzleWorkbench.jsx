@@ -136,7 +136,7 @@ function Workbench({id,tab,onRecord,player,onNavigate}) {
     if(puzzle.isSolved(next)) {
       if(ranked && clock.current) {
         const ms=Math.max(0,now-clock.current.at);
-        onRecord?.({id:crypto.randomUUID(),at:Date.now(),puzzle:id,ms,mode:'virtual',
+        onRecord?.({puzzle:id,ms,mode:'virtual',
           player:clock.current.player,scramble:round.moves.join(' '),penalty:'OK'});
         setMessage('已还原 · '+formatTime(ms));ranked=false;
       } else setMessage('已还原');

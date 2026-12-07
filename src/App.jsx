@@ -13,6 +13,8 @@ import {MirrorMode} from "./mirror/mode.jsx";
 import Directory from "./catalog/Directory.jsx";
 import {byId,loadModel} from "./catalog/library.js";
 import {scrambleModel,notation} from "./catalog/engine.js";
+import MechanicalWorkbench from "./mechanical/MechanicalWorkbench.jsx";
+import {mechanicalScramble} from "./mechanical/rules.js";
 import SpecialWorkbench from "./special/SpecialWorkbench.jsx";
 import {specialScramble} from "./special/rules.js";
 import "./style.css";
@@ -77,6 +79,7 @@ function App() {
   const [modelError,setModelError]=useState("");
   const row=byId.get(puzzle);
   const isThree=puzzle==="333"||puzzle==="mirror";
+  const isMechanical=puzzle==="band222"||puzzle==="gearshift";
   const isGeometry=puzzle.startsWith("pg-"), isSpecial=["clock","sq1"].includes(puzzle);
   useEffect(()=>{
     let active=true;setGeometry(null);setModelError("");
@@ -87,6 +90,17 @@ function App() {
   const [power, setPower] = useState("");
   const [started, setStarted] = useState(null);
   const virtual = useRef({ start: null, player: "" });
+  const selectedModel=useRef(puzzle);
+  function selectModel(id) {
+    if(selectedModel.current===id)return;
+    selectedModel.current=id;
+    // Reset together with the selection so newly mounted editors see this
+    // model's starting position even on a direct hash/history navigation.
+    virtual.current={start:null,player:""};
+    setStarted(null); setPower("");
+    if(id==="333"||id==="mirror")setBoard(initialBoard());
+    setPuzzle(id);
+  }
   const [notice, setNotice] = useState("");
   const [records, setRecords] = useState([]);
   const [player, setPlayer] = useState(() => prefs("cube.player", "我"));
@@ -97,11 +111,11 @@ function App() {
     if(!byId.has(id))id=puzzle;
     const next=t+"/"+id;
     if(location.hash.slice(1)!==next)location.hash=next;
-    setPuzzle(id);setTab(t);
+    selectModel(id);setTab(t);
     try{localStorage.setItem("cube.model",id);}catch{}
   }
   useEffect(() => {
-    const change = () => {setTab(currentTab());setPuzzle(currentModel());};
+    const change = () => {setTab(currentTab());selectModel(currentModel());};
     window.addEventListener("hashchange", change);
     return () => window.removeEventListener("hashchange", change);
   }, []);
@@ -243,8 +257,8 @@ function App() {
       <main>
         <div className="page-heading">
           <div>
-            <h1>{tab==="play"?row.name:pages[tab][0]}</h1>
-            <p>{tab==="catalog"?pages.catalog[1]:puzzle==="333"?pages[tab][1]:row.name+" · "+row.en}</p>
+            <h1>{tab==="play"?row.name:tab==="solve"&&puzzle==="mirror"?"按厚度求解":pages[tab][0]}</h1>
+            <p>{tab==="catalog"?pages.catalog[1]:puzzle==="333"?pages[tab][1]:puzzle==="mirror"&&tab==="solve"?"对照中心厚度录入银色块形，把实物还原或拼成指定外形。":row.name+" · "+row.en}</p>
           </div>
           {tab!=="catalog"&&<Button className="model-switch" onClick={()=>navigate("catalog")}>更换型号</Button>}
         </div>
@@ -265,7 +279,7 @@ function App() {
               />
               <div className="display-bottom">
                 <span className="mono">{board.pos} 步</span>
-                <Button onClick={() => navigate("solve")}>点色求解 ↗</Button>
+                <Button onClick={() => navigate("solve")}>{puzzle==="mirror"?"按厚度求解":"点色求解"} ↗</Button>
               </div>
             </GlassCard>
             <div className="sidebar">
@@ -326,12 +340,13 @@ function App() {
             </div>
           </div>
         )}
-        {isThree && tab === "learn" && <Lessons onPractice={practice} />}
+        {isThree && tab === "learn" && <Lessons key={puzzle} onPractice={practice} />}
         {isThree && tab === "solve" && (
-          <Solver practiceState={state} onPractice={practice} />
+          <Solver key={puzzle} practiceState={state} onPractice={practice} />
         )}
         {tab==="catalog"&&<Directory choose={id=>navigate("play",id)}/>}
         {["222","pyram"].includes(puzzle) && tab!=="time" && tab!=="catalog" && <PuzzleWorkbench key={puzzle} id={puzzle} tab={tab} player={player} onRecord={record} onNavigate={navigate}/>}
+        {isMechanical && tab!=="time" && tab!=="catalog" && <MechanicalWorkbench key={puzzle} id={puzzle} tab={tab} player={player} onRecord={record} onNavigate={navigate}/>}
         {isSpecial && tab!=="time" && tab!=="catalog" && <SpecialWorkbench key={puzzle} id={puzzle} tab={tab} player={player} onRecord={record} onNavigate={navigate}/>}
         {isGeometry && tab!=="time" && tab!=="catalog" && (geometry?.id===puzzle?<CatalogWorkbench key={puzzle} model={geometry} row={row} tab={tab} player={player} onRecord={record}/>:<p role="status">{modelError||"正在打开型号…"}</p>)}
         <div hidden={tab !== "time"} inert={tab !== "time" ? true : undefined}>
@@ -349,7 +364,7 @@ function App() {
             </div>
           )}
           <div className="work-grid">
-            <PhysicalTimer key={puzzle} puzzle={puzzle} scrambleFactory={isGeometry?async()=>scrambleModel(await loadModel(puzzle),12).map(notation):isSpecial?()=>specialScramble(puzzle):puzzle==="mirror"?scramble:undefined}
+            <PhysicalTimer key={puzzle} puzzle={puzzle} scrambleFactory={isGeometry?async()=>scrambleModel(await loadModel(puzzle),12).map(notation):isMechanical?()=>mechanicalScramble(puzzle):isSpecial?()=>specialScramble(puzzle):puzzle==="mirror"?scramble:undefined}
               player={player}
               record={record}
               visible={tab === "time"}

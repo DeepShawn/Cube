@@ -6,6 +6,7 @@ import { writePortable } from './portable.mjs';
 const dist = 'dist';
 const notices = [];
 for (const [label, path] of [
+  ['cubing.js 0.66.1 · puzzle geometry and search data · https://github.com/cubing/cubing.js', 'notices/cubing-MPL-2.0.txt'],
   ['DeepShawn/LiquidUI', 'vendor/liquid-ui/LICENSE'],
   ['DeepShawn/liquid-glass', 'vendor/liquid-glass/LICENSE'],
   ...['cubejs', 'react', 'react-dom', 'scheduler', 'tailwindcss', '@ui-sdk/core', '@ui-sdk/react']

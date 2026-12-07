@@ -13,7 +13,11 @@ for(const file of ['scripts/models.mjs','scripts/stabilizers.mjs','scripts/cuboi
 const chainFiles=(await readdir('data/chains')).filter(f=>f.endsWith('.json')).sort();
 for(const f of chainFiles)stamp.update(f).update(await readFile('data/chains/'+f));
 const format=stamp.digest('hex');
-try {if ((await readFile(output+'/.stamp','utf8'))===format) process.exit(0);} catch {}
+const cacheStamp='node_modules/.cache/cube-models.sha256';
+try {
+  const index=JSON.parse(await readFile(output+'/index.json','utf8'));
+  if ((await readFile(cacheStamp,'utf8'))===format && (await readdir(output)).length>=index.length+1) process.exit(0);
+} catch {}
 const rows=[];
 function permCycles(destinations) {
   const seen=new Set(),cycles=[];
@@ -88,5 +92,6 @@ for(const file of chainFiles){
 }
 await writeFile('src/catalog/registry.json',JSON.stringify(rows));
 await writeFile(output+'/index.json' ,JSON.stringify(rows));
-await writeFile(output+'/.stamp',format);
+await mkdir('node_modules/.cache',{recursive:true});
+await writeFile(cacheStamp,format);
 console.log(rows.length+' puzzle geometry models generated');
