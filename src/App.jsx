@@ -2,22 +2,36 @@ import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { SOLVED, applyMove, applyMoves, scramble } from "./cube.js";
 import { CubeView } from "./CubeView.jsx";
-import { Button, GlassCard, GlassTabs, FACE_NAMES } from "./ui.jsx";
+import { Button, GlassCard, GlassTabs, Segments, Input, FACE_NAMES } from "./ui.jsx";
 import Lessons from "./Lessons.jsx";
 import Solver from "./Solver.jsx";
 import { PhysicalTimer, Scores, useElapsed } from "./Timing.jsx";
 import { allRecords, formatTime, saveRecord } from "./records.js";
+import PuzzleWorkbench from "./puzzles/PuzzleWorkbench.jsx";
+import CatalogWorkbench from "./catalog/Workbench.jsx";
+import {MirrorMode} from "./mirror/mode.jsx";
+import Directory from "./catalog/Directory.jsx";
+import {byId,loadModel} from "./catalog/library.js";
+import {scrambleModel,notation} from "./catalog/engine.js";
+import SpecialWorkbench from "./special/SpecialWorkbench.jsx";
+import {specialScramble} from "./special/rules.js";
 import "./style.css";
+import "./catalog/catalog.css";
 
 const TABS = [
   ["play", "练习"],
   ["learn", "教学"],
   ["solve", "求解"],
   ["time", "计时与成绩"],
+  ["catalog","目录"],
 ].map(([value, label]) => ({ value, label }));
 function currentTab() {
-  const t = location.hash.slice(1);
+  const t = location.hash.slice(1).split("/")[0];
   return TABS.some((x) => x.value === t) ? t : "play";
+}
+function currentModel() {
+  const requested=location.hash.slice(1).split("/")[1] || prefs("cube.model","333");
+  return byId.has(requested)?requested:"333";
 }
 function prefs(key, alternate) {
   try {
@@ -27,6 +41,7 @@ function prefs(key, alternate) {
   }
 }
 const pages = {
+  catalog:["魔方目录","按型号、转轴结构或英文名称查找练习项目。"],
   play: ["三阶魔方", "沿贴纸滑动转层，拖动空白处调整视角。"],
   learn: ["分层教学", "按七个阶段学习三阶还原，从底层十字走到最后一个顶角。"],
   solve: ["点色求解", "录入手中的六面，把三阶魔方拧到你指定的局面。"],
@@ -57,6 +72,17 @@ function Brand() {
 }
 function App() {
   const [tab, setTab] = useState(currentTab);
+  const [puzzle,setPuzzle]=useState(currentModel);
+  const [geometry,setGeometry]=useState(null);
+  const [modelError,setModelError]=useState("");
+  const row=byId.get(puzzle);
+  const isThree=puzzle==="333"||puzzle==="mirror";
+  const isGeometry=puzzle.startsWith("pg-"), isSpecial=["clock","sq1"].includes(puzzle);
+  useEffect(()=>{
+    let active=true;setGeometry(null);setModelError("");
+    if(isGeometry) loadModel(puzzle).then(m=>{if(active)setGeometry(m)}).catch(e=>{if(active)setModelError(e.message);});
+    return ()=>{active=false;};
+  },[puzzle]);
   const [board, setBoard] = useState(initialBoard);
   const [power, setPower] = useState("");
   const [started, setStarted] = useState(null);
@@ -67,12 +93,15 @@ function App() {
   const [cacheState, setCache] = useState("");
   const elapsed = useElapsed(started);
   const state = board.states[board.pos];
-  function navigate(t) {
-    if (t !== currentTab()) location.hash = t;
-    setTab(t);
+  function navigate(t,id=puzzle) {
+    if(!byId.has(id))id=puzzle;
+    const next=t+"/"+id;
+    if(location.hash.slice(1)!==next)location.hash=next;
+    setPuzzle(id);setTab(t);
+    try{localStorage.setItem("cube.model",id);}catch{}
   }
   useEffect(() => {
-    const change = () => setTab(currentTab());
+    const change = () => {setTab(currentTab());setPuzzle(currentModel());};
     window.addEventListener("hashchange", change);
     return () => window.removeEventListener("hashchange", change);
   }, []);
@@ -122,7 +151,7 @@ function App() {
             n.toString(16).padStart(2, "0"),
           ).join(""),
         at: Date.now(),
-        puzzle: "333",
+        puzzle,
         penalty: "OK",
         ...entry,
       });
@@ -175,7 +204,7 @@ function App() {
     setBoard({ ...board, pos, ranked: false });
   }
   useEffect(() => {
-    if (tab !== "play") return;
+    if (tab !== "play" || !isThree) return;
     function key(e) {
       if (
         e.repeat ||
@@ -196,7 +225,7 @@ function App() {
   const activeNote =
     state === SOLVED ? "已复原" : board.ranked ? "计时练习" : "自由练习";
   return (
-    <>
+    <MirrorMode.Provider value={puzzle==="mirror"}>
       <header>
         <div className="header-wrap">
           <a className="brand-link" href="#play" aria-label="Cube 练习首页">
@@ -214,16 +243,14 @@ function App() {
       <main>
         <div className="page-heading">
           <div>
-            <h1>{pages[tab][0]}</h1>
-            <p>{pages[tab][1]}</p>
+            <h1>{tab==="play"?row.name:pages[tab][0]}</h1>
+            <p>{tab==="catalog"?pages.catalog[1]:puzzle==="333"?pages[tab][1]:row.name+" · "+row.en}</p>
           </div>
-          <div className="model-label">
-            <span className="dot" />3 × 3 × 3
-          </div>
+          {tab!=="catalog"&&<Button className="model-switch" onClick={()=>navigate("catalog")}>更换型号</Button>}
         </div>
-        {tab === "play" && (
+        {isThree && tab === "play" && (
           <div className="work-grid">
-            <section className="display-panel">
+            <GlassCard className="display-panel">
               <div className="display-meta">
                 <span>互动视图</span>
                 <span className="view-state">
@@ -238,68 +265,54 @@ function App() {
               />
               <div className="display-bottom">
                 <span className="mono">{board.pos} 步</span>
-                <button onClick={() => navigate("solve")}>点色求解 ↗</button>
+                <Button onClick={() => navigate("solve")}>点色求解 ↗</Button>
               </div>
-            </section>
+            </GlassCard>
             <div className="sidebar">
-              <section className="panel">
+              <GlassCard className="panel">
                 <div className="section-top">
                   <h2>转层控制</h2>
                   <span className="mono">{formatTime(elapsed)}</span>
                 </div>
                 <p className="hint">面向所选的一面判断旋转方向。</p>
-                <div className="pills power">
-                  {[
-                    ["", "顺时针"],
-                    ["'", "逆时针"],
-                    ["2", "半圈"],
-                  ].map(([v, label]) => (
-                    <button
-                      key={label}
-                      aria-pressed={power === v}
-                      onClick={() => setPower(v)}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
+                <Segments className="power" aria-label="转动方向" options={[{value:"normal",label:"顺时针"},{value:"'",label:"逆时针"},{value:"2",label:"半圈"}]} value={power||"normal"} onValueChange={v=>setPower(v==="normal"?"":v)}/>
                 <div className="turn-keys">
                   {[..."URFDLB"].map((f) => (
-                    <button
+                    <Button
                       key={f}
                       aria-label={"转动 " + f + power}
                       onClick={() => move(f + power)}
                     >
                       <b>{f + power}</b>
                       <small>{FACE_NAMES[f][0]}面</small>
-                    </button>
+                    </Button>
                   ))}
                 </div>
                 <div className="inline-controls">
-                  <button
+                  <Button
                     disabled={board.pos === 0}
                     onClick={() => seek(board.pos - 1)}
                   >
                     ↶ 撤销
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     disabled={board.pos === board.states.length - 1}
                     onClick={() => seek(board.pos + 1)}
                   >
                     ↷ 重做
-                  </button>
-                  <button onClick={() => practice(SOLVED)}>复位</button>
+                  </Button>
+                  <Button onClick={() => practice(SOLVED)}>复位</Button>
                 </div>
-              </section>
+              </GlassCard>
               <GlassCard className="panel recipe-card rounded-2xl">
                 <div className="section-top">
                   <h2>当前打乱</h2>
-                  <button
+                  <Button
                     className="text-button"
                     onClick={() => replace(initialBoard())}
                   >
                     重新打乱 ↻
-                  </button>
+                  </Button>
                 </div>
                 <code>
                   {board.mix.length ? board.mix.join(" ") : "自由局面"}
@@ -313,31 +326,35 @@ function App() {
             </div>
           </div>
         )}
-        {tab === "learn" && <Lessons onPractice={practice} />}
-        {tab === "solve" && (
+        {isThree && tab === "learn" && <Lessons onPractice={practice} />}
+        {isThree && tab === "solve" && (
           <Solver practiceState={state} onPractice={practice} />
         )}
+        {tab==="catalog"&&<Directory choose={id=>navigate("play",id)}/>}
+        {["222","pyram"].includes(puzzle) && tab!=="time" && tab!=="catalog" && <PuzzleWorkbench key={puzzle} id={puzzle} tab={tab} player={player} onRecord={record} onNavigate={navigate}/>}
+        {isSpecial && tab!=="time" && tab!=="catalog" && <SpecialWorkbench key={puzzle} id={puzzle} tab={tab} player={player} onRecord={record} onNavigate={navigate}/>}
+        {isGeometry && tab!=="time" && tab!=="catalog" && (geometry?.id===puzzle?<CatalogWorkbench key={puzzle} model={geometry} row={row} tab={tab} player={player} onRecord={record}/>:<p role="status">{modelError||"正在打开型号…"}</p>)}
         <div hidden={tab !== "time"} inert={tab !== "time" ? true : undefined}>
           {tab === "time" && (
             <div className="player">
               <label>
                 本地玩家{" "}
-                <input
+                <Input
                   maxLength={40}
                   value={player}
-                  onChange={(e) => setPlayer(e.target.value)}
+                  onValueChange={setPlayer}
                   onBlur={() => setPlayer((p) => p.trim() || "我")}
                 />
               </label>
             </div>
           )}
           <div className="work-grid">
-            <PhysicalTimer
+            <PhysicalTimer key={puzzle} puzzle={puzzle} scrambleFactory={isGeometry?async()=>scrambleModel(await loadModel(puzzle),12).map(notation):isSpecial?()=>specialScramble(puzzle):puzzle==="mirror"?scramble:undefined}
               player={player}
               record={record}
               visible={tab === "time"}
             />
-            <Scores
+            <Scores puzzle={puzzle}
               player={player}
               records={records}
               refresh={refresh}
@@ -350,7 +367,7 @@ function App() {
         <span>DeepShawn / Cube</span>
         <span>
           {cacheState ||
-            (location.protocol === "file:" ? "离线版" : "三阶魔方练习台")}
+            (location.protocol === "file:" ? "离线版" : "魔方工具库")}
         </span>
       </footer>
       {notice && (
@@ -358,7 +375,7 @@ function App() {
           {notice}
         </div>
       )}
-    </>
+    </MirrorMode.Provider>
   );
 }
 createRoot(document.getElementById("root")).render(<App />);

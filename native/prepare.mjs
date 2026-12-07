@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { execFileSync } from 'node:child_process'
 import { resolve } from 'node:path'
 import Cube from 'cubejs'
+import ts from 'typescript'
 import { build } from 'vite'
 
 const root=fileURLToPath(new URL('../',import.meta.url))
@@ -27,7 +28,13 @@ await copyFile(resolve(root,'vendor/liquid-ui/LICENSE'),resolve(dest,'LiquidUI-L
 await copyFile(resolve(root,'vendor/liquid-ui/native/assets/fonts/OFL.txt'),resolve(dest,'fonts-OFL.txt'))
 const polyfills=await readFile(resolve(root,'native/polyfills.js'),'utf8')
 const rules=await readFile(resolve(dest,'rules.js'),'utf8')
-await writeFile(resolve(dest,'rules.js'),polyfills+'\n'+rules)
+// Qt V4 supports modern builtins but its destructuring implementation differs
+// from V8. Lower syntax only; Set, Map and typed-array semantics are preserved.
+const portable=ts.transpileModule(rules,{compilerOptions:{
+  target:ts.ScriptTarget.ES5, downlevelIteration:true, module:ts.ModuleKind.None,
+  removeComments:true, allowJs:true
+}}).outputText
+await writeFile(resolve(dest,'rules.js'),polyfills+'\n'+portable)
 
 for(const file of await readdir(resolve(root,'public/models'))){
   if(file.endsWith('.json')) await copyFile(resolve(root,'public/models',file),resolve(dest,file))

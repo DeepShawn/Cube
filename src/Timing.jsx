@@ -21,8 +21,8 @@ export function useElapsed(start) {
   }, [start]);
   return start === null ? 0 : Math.max(0, now - start);
 }
-export function PhysicalTimer({puzzle = "333", ...props}) {
-  return <TimerPad key={puzzle} puzzle={puzzle} {...props}/>;
+export function PhysicalTimer({ puzzle = "333", ...props }) {
+  return <TimerPad key={puzzle} puzzle={puzzle} {...props} />;
 }
 function TimerPad({ player, record, visible, puzzle, scrambleFactory }) {
   const factory = useRef(scrambleFactory);
@@ -33,16 +33,26 @@ function TimerPad({ player, record, visible, puzzle, scrambleFactory }) {
     let current = true;
     async function prepare() {
       try {
-        const sequence = puzzle === "333" ? scramble() :
-          puzzle === "222" || puzzle === "pyram" ? getPuzzle(puzzle).scramble() :
-          await factory.current?.();
-        if (current) setMoves(Array.isArray(sequence) ? sequence.join(" ") : String(sequence ?? ""));
+        const sequence =
+          puzzle === "333"
+            ? scramble()
+            : puzzle === "222" || puzzle === "pyram"
+              ? getPuzzle(puzzle).scramble()
+              : await factory.current?.();
+        if (current)
+          setMoves(
+            Array.isArray(sequence)
+              ? sequence.join(" ")
+              : String(sequence ?? ""),
+          );
       } catch {
         if (current) setMoves("");
       }
     }
     prepare();
-    return () => { current = false; };
+    return () => {
+      current = false;
+    };
   }, [puzzle, round]);
   const [inspection, setInspection] = useState(false);
   const [phase, setPhase] = useState("ready");
@@ -93,7 +103,7 @@ function TimerPad({ player, record, visible, puzzle, scrambleFactory }) {
         puzzle,
       });
       setMoves(null);
-      setRound(i => i + 1);
+      setRound((i) => i + 1);
       change("ready");
     }
   }
@@ -118,7 +128,12 @@ function TimerPad({ player, record, visible, puzzle, scrambleFactory }) {
       <div className="section-top">
         <h2>实物计时</h2>
         <label className="mini timer-switch">
-          <Switch aria-label="观察计时" checked={inspection} disabled={phase !== "ready"} onCheckedChange={setInspection}/>
+          <Switch
+            aria-label="观察计时"
+            checked={inspection}
+            disabled={phase !== "ready"}
+            onCheckedChange={setInspection}
+          />
           观察计时
         </label>
       </div>
@@ -141,7 +156,9 @@ function TimerPad({ player, record, visible, puzzle, scrambleFactory }) {
       </p>
       <div className="scramble">
         <strong>{last && phase === "ready" ? "下一组打乱" : "实物打乱"}</strong>
-        <code>{moves === null ? "正在生成…" : moves || "请自行打乱实物后开始计时。"}</code>
+        <code>
+          {moves === null ? "正在生成…" : moves || "请自行打乱实物后开始计时。"}
+        </code>
       </div>
     </GlassCard>
   );
@@ -152,7 +169,9 @@ export function Scores({ records, player, refresh, onError, puzzle = "333" }) {
   const [everyone, setEveryone] = useState(false);
   const input = useRef(null);
   const [pendingDelete, setPendingDelete] = useState(null);
-  const matches = records.filter(r => (r.puzzle || "333") === puzzle && r.mode === mode);
+  const matches = records.filter(
+    (r) => (r.puzzle || "333") === puzzle && r.mode === mode,
+  );
   const mine = matches
     .filter((r) => r.player === (player.trim() || "我"))
     .sort((a, b) => b.at - a.at);
@@ -184,12 +203,26 @@ export function Scores({ records, player, refresh, onError, puzzle = "333" }) {
     <GlassCard className="panel">
       <div className="section-top">
         <h2>本地成绩</h2>
-        <Select aria-label="成绩项目" value={mode} onValueChange={setMode}
-          items={[{value:"physical",label:"实物计时"},{value:"virtual",label:"虚拟练习"}]}/>
+        <Select
+          aria-label="成绩项目"
+          value={mode}
+          onValueChange={setMode}
+          items={[
+            { value: "physical", label: "实物计时" },
+            { value: "virtual", label: "虚拟练习" },
+          ]}
+        />
       </div>
-      <Segments className="score-filter" aria-label="排行榜范围" value={everyone ? "all" : "mine"}
-        onValueChange={v => setEveryone(v === "all")}
-        options={[{value:"mine",label:"当前玩家"},{value:"all",label:"所有玩家"}]}/>
+      <Segments
+        className="score-filter"
+        aria-label="排行榜范围"
+        value={everyone ? "all" : "mine"}
+        onValueChange={(v) => setEveryone(v === "all")}
+        options={[
+          { value: "mine", label: "当前玩家" },
+          { value: "all", label: "所有玩家" },
+        ]}
+      />
       <div className="score-stats">
         <div>
           <span>单次最佳</span>
@@ -214,9 +247,17 @@ export function Scores({ records, player, refresh, onError, puzzle = "333" }) {
                   {r.player} · {new Date(r.at).toLocaleString("zh-CN")}
                 </small>
               </div>
-              <Select aria-label="调整罚时" value={r.penalty}
-                onValueChange={penalty => update(() => saveRecord({...r,penalty}))}
-                items={["OK","+2","DNF"].map(value => ({value,label:value}))}/>
+              <Select
+                aria-label="调整罚时"
+                value={r.penalty}
+                onValueChange={(penalty) =>
+                  update(() => saveRecord({ ...r, penalty }))
+                }
+                items={["OK", "+2", "DNF"].map((value) => ({
+                  value,
+                  label: value,
+                }))}
+              />
               <Button onClick={() => setPendingDelete(r)}>删除</Button>
             </li>
           ))}
@@ -226,14 +267,36 @@ export function Scores({ records, player, refresh, onError, puzzle = "333" }) {
           这个项目还没有成绩。完成一次计时后会显示在这里。
         </p>
       )}
-      {pendingDelete && <Modal open closeButton={false} title="删除这条成绩？"
-        onOpenChange={open => { if (!open) setPendingDelete(null); }}
-        footer={<><Button onClick={() => setPendingDelete(null)}>取消</Button>
-          <Button className="danger" onClick={() => {
-            const id = pendingDelete.id; setPendingDelete(null); update(() => removeRecord(id));
-          }}>确认删除</Button></>}>
-        <p>{pendingDelete.player} · {formatTime(effective(pendingDelete))} · {new Date(pendingDelete.at).toLocaleString("zh-CN")}</p>
-      </Modal>}
+      {pendingDelete && (
+        <Modal
+          open
+          closeButton={false}
+          title="删除这条成绩？"
+          onOpenChange={(open) => {
+            if (!open) setPendingDelete(null);
+          }}
+          footer={
+            <>
+              <Button onClick={() => setPendingDelete(null)}>取消</Button>
+              <Button
+                className="danger"
+                onClick={() => {
+                  const id = pendingDelete.id;
+                  setPendingDelete(null);
+                  update(() => removeRecord(id));
+                }}
+              >
+                确认删除
+              </Button>
+            </>
+          }
+        >
+          <p>
+            {pendingDelete.player} · {formatTime(effective(pendingDelete))} ·{" "}
+            {new Date(pendingDelete.at).toLocaleString("zh-CN")}
+          </p>
+        </Modal>
+      )}
       {ranking.length > show && (
         <Button onClick={() => setShow(show + 20)}>再显示 20 条</Button>
       )}

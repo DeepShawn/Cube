@@ -1,3 +1,5 @@
+import {colorChainSolve} from './chains.js';
+import {supportsBigCube,solveBigCube,solveFto} from './advanced-solvers.js';
 export const same = (a,b) => a.length===b.length && a.every((v,i)=>v===b[i]);
 export const inverse = moves => moves.slice().reverse().map(([face,turn])=>[face,-turn]);
 export const notation = ([face,power]) => face.replace(/^@/,'')+(Math.abs(power)===1?'':Math.abs(power))+(power<0?"'":'');
@@ -11,7 +13,21 @@ export function apply(model,state,[face,power]) {
   }
   return out;
 }
-export const applyAll=(model,state,moves)=>moves.reduce((s,m)=>apply(model,s,m),state);
+export function applyAll(model,state,moves) {
+  if(!moves.length)return state;
+  const out=state.slice(),buffer=[];
+  for(const [face,power] of moves){
+    const cycles=model.turns[face];
+    if(!cycles || !Number.isInteger(power))throw Error('此型号没有该转动。');
+    for(const cycle of cycles){
+      const n=cycle.length,shift=(power%n+n)%n;
+      if(!shift)continue;
+      for(let i=0;i<n;i++)buffer[i]=out[cycle[i]];
+      for(let i=0;i<n;i++)out[cycle[(i+shift)%n]]=buffer[i];
+    }
+  }
+  return out;
+}
 export function scrambleModel(model,length=12) {
   const result=[];
   for(let i=0;i<length;i++){
@@ -54,6 +70,7 @@ function stabilize(model,a,b){
     }
     if(!matched)throw Error('此局面的排列或朝向与该型号的合法状态不相容。');
   }
+  if(!same(current,b))throw Error('无法将此标签排列归入该型号的状态群。');
   return steps;
 }
 function gcd(a,b){return b?gcd(b,a%b):a;}
@@ -79,15 +96,17 @@ function search(model,a,b,budgetMs){
   }
   for(let depth=1;;depth++)if(visit(a,depth,null))return path;
 }
-export function solveCatalog(model,a,b,{traceA=null,traceB=null,budgetMs=4000}={}){
+export function solveCatalog(model,a,b,{traceA=null,traceB=null,budgetMs=4000,solveSkeleton=null}={}){
   for(const s of [a,b]){const error=validateCatalog(model,s);if(error)throw Error(error);}
   if(same(a,b))return [];
   let result;
-  if(model.stabilizer)result=stabilize(model,a,b);
+  if(model.stabilizer)result=model.id==='pg-fto'?solveFto(model,a,b,stabilize):stabilize(model,a,b);
   else {
     const left=Array.isArray(traceA)?traceA:same(a,model.solved)?[]:null;
     const right=Array.isArray(traceB)?traceB:same(b,model.solved)?[]:null;
     if(left&&right && same(applyAll(model,model.solved,left),a)&&same(applyAll(model,model.solved,right),b))result=inverse(left).concat(right);
+    else if(supportsBigCube(model) && solveSkeleton)result=solveBigCube(model,a,b,solveSkeleton);
+    else if(model.colorChain)result=colorChainSolve(model,a,b,apply,budgetMs);
     else result=search(model,a,b,budgetMs);
   }
   if(!same(applyAll(model,a,result),b))throw Error('结果未通过逐片复核，请检查输入。');

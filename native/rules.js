@@ -1,5 +1,6 @@
 // Runs inside Qt's ECMAScript engine on-device. UI, graphics, files and timing stay in C++.
 import Cube from 'cubejs'
+import {special} from './special.js'
 import { SOLVED, FACES, applyMove, scramble, validate, invert, applyMoves } from '../src/cube.js'
 import { computeSolution } from '../src/solve-worker.js'
 import { LESSONS } from '../src/lessons.js'
@@ -34,7 +35,7 @@ function geometry(op,id,args) {
   if(op==='validate')return validateCatalog(model,decode(args[0]))||''
   if(op==='scramble')return scrambleModel(model).map(token)
   if(op==='solve')return solveCatalog(model,decode(args[0]),decode(args[1]),{
-    budgetMs:Number(args[4]||6000),
+    budgetMs:Number(args[4]||6000), solveSkeleton:computeSolution,
     traceA:args[2]?JSON.parse(args[2]).map(parse):null,traceB:args[3]?JSON.parse(args[3]).map(parse):null}).map(token)
   if(op==='lessons'){
     const first=model.selectable[0], second=model.selectable.find(f=>f!==first)
@@ -48,8 +49,8 @@ function geometry(op,id,args) {
 import { liftPocket } from '../src/puzzles/pocket.js'
 import { solvePyraminx } from '../src/puzzles/pyraminx-search.js'
 
-const ids = ['333', '222', 'pyram']
-const names = { '333': '三阶魔方', '222': '二阶魔方', pyram: '金字塔魔方' }
+const ids = ['333', '222', 'pyram', 'clock', 'sq1']
+const names = { '333': '三阶魔方', '222': '二阶魔方', pyram: '金字塔魔方', clock:'魔表', sq1:'Square-1' }
 function definition(id) {
   return id === '333'
     ? { faceOrder: [...FACES], faceSize: 9, solved: SOLVED, turns: Object.fromEntries([...FACES].flatMap(f => [f,f+"'",f+'2']).map(m=>[m,true])) }
@@ -82,6 +83,7 @@ export function seedTables(json) {
 }
 export function invoke(op,id,...args) {
   if(op==='catalog') return ids.map(id=>({id,name:names[id]})).concat(catalog.map(({id,name})=>({id,name})))
+  if(id==='clock'||id==='sq1')return special(id,op,args)
   if(id.startsWith('pg-')) return geometry(op,id,args)
   const def=definition(id)
   if(op==='definition') return {faces:def.faceOrder, size:def.faceSize, solved:def.solved, moves:Object.keys(def.turns)}

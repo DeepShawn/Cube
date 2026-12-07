@@ -941,3 +941,26 @@ button.action.danger { color: #9e3329; }
   .color-palette.lg-segmented { --lg-tab-width: clamp(33px, 10.4vw, 49px); }
   .lesson-case-picker .lg-select { min-width: 0; }
 }
+.special-diagrams { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin:15px auto; max-width:600px; }
+.special-diagrams figure { min-width:0; margin:0; }
+.special-diagrams figcaption { font-size:12px; font-weight:600; color:#496353; text-align:center; }
+.special-diagrams svg { display:block; width:100%; height:auto; }
+.special-diagrams svg [role=button] { cursor:pointer; }
+.special-diagrams svg [role=button]:focus-visible { outline:2px solid #006c4b; }
+.clock-pins { display:grid; grid-template-columns:repeat(2,max-content); gap:12px 18px; margin:14px 0; }
+.clock-pins label,.timer-switch { display:inline-flex; align-items:center; gap:6px; font-size:13px; }
+.square-waist { display:flex; justify-content:center; align-items:center; gap:7px; font-size:13px; }
+.square-waist span { display:inline-block; width:40px; height:12px; border-radius:3px; background:linear-gradient(90deg,#3588b1 50%,#ec9a4d 50%); }
+.square-waist .waist-flipped { background:linear-gradient(90deg,#3588b1 50%,#c9574b 50%); }
+@media(max-width:650px) {
+  .header-wrap .main-tabs.lg-tab-bar {
+    justify-content:flex-start;
+    --lg-tab-width:calc((100vw - 36px)/5);
+    --lg-tab-height:36px;
+  }
+  .header-wrap .main-tabs.lg-tab-bar :is(.lg-tab,.lg-tab-copy) {
+    font-size:clamp(10px,3vw,12px);
+    white-space:nowrap;
+  }
+  .color-palette.lg-segmented { --lg-tab-width:clamp(36px,12vw,48px); --lg-control-size:40px; }
+}

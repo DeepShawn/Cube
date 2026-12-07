@@ -1,18 +1,35 @@
 import React from "react";
 import { GlassButton } from "../vendor/liquid-glass/src/components/liquid-glass/glass-button";
-import { Glass, SegmentedControl, TabBar } from "../vendor/liquid-ui/src/index.ts";
-export { Glass, Select, Input, Switch, SearchField, Modal, SegmentedControl } from "../vendor/liquid-ui/src/index.ts";
+import {
+  Glass,
+  SegmentedControl,
+  TabBar,
+} from "../vendor/liquid-ui/src/index.ts";
+export {
+  Glass,
+  Select,
+  Input,
+  Switch,
+  Slider,
+  SearchField,
+  Modal,
+  SegmentedControl,
+} from "../vendor/liquid-ui/src/index.ts";
 
 export function GlassCard({ children, ...props }) {
-  return <Glass variant="regular" {...props}>{children}</Glass>;
+  return (
+    <Glass variant="regular" {...props}>
+      {children}
+    </Glass>
+  );
 }
 
 export function GlassTabs({ options, ...props }) {
-  return <TabBar items={options} {...props}/>;
+  return <TabBar items={options} {...props} />;
 }
 
 export function Segments({ options, ...props }) {
-  return <SegmentedControl items={options} {...props}/>;
+  return <SegmentedControl items={options} {...props} />;
 }
 
 export function Button({ children, className = "", ...props }) {

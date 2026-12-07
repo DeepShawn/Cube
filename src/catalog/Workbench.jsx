@@ -1,10 +1,12 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {Button,GlassCard,Segments,Select} from '../ui.jsx';
+import {supportsBigCube} from './advanced-solvers.js';
 import Board from './Board.jsx';
 import {applyAll,scrambleModel,same,inverse,notation} from './engine.js';
 const opt=(value,label=value)=>({value,label});
-const labels={正阶:'分别观察中心块、棱组和角块。先用单层转动观察同一棱组，再试第二层；复原时先建中心、配棱，最后处理降阶后的局面。',立方异形:'先找出转轴穿过面、角还是棱。每次只转一层，观察哪些贴纸作为同一块移动。',四面体:'固定一个三角面作为底面，跟踪同一顶点附近的块，再比较相邻三角面。',八面体:'选定一对相邻三角面，辨认会随面转动的棱、角和中心区域。',十二面体:'先固定一个五边形面，逐圈识别邻面与共享棱。保持参照面方向，避免在多面展开图上看错邻面。',二十面体:'从一个三角面开始，记住共享顶点的面序；对照每次转动后的邻接关系。'};
+const labels={正阶:'分别观察中心块、棱组和角块。先用单层转动观察同一棱组，再试第二层；复原时先建中心、配棱，最后处理降阶后的局面。',立方异形:'先找出转轴穿过面、角还是棱。每次只转一层，观察哪些贴纸作为同一块移动。',四面体:'固定一个三角面作为底面，跟踪同一顶点附近的块，再比较相邻三角面。',八面体:'选定一对相邻三角面，辨认会随面转动的棱、角和中心区域。',十二面体:'先固定一个五边形面，逐圈识别邻面与共享棱。保持参照面方向，避免在多面展开图上看错邻面。',长方体:'方形截面允许四分之一圈；矩形截面的动作标为 ²，表示只能半转。本模型使用保持长方体外形的转法。',二十面体:'从一个三角面开始，记住共享顶点的面序；对照每次转动后的邻接关系。'};
 export default function CatalogWorkbench({model,row,tab,onRecord,player}){
+  const specialized=!!model.stabilizer || !!model.colorChain || supportsBigCube(model);
   const [history,setHistory]=useState(()=>scrambleModel(model,8));
   const [position,setPosition]=useState(history.length);
   const [mix,setMix]=useState(history);
@@ -39,8 +41,8 @@ export default function CatalogWorkbench({model,row,tab,onRecord,player}){
   function reset(next,competition){setHistory(next);setPosition(next.length);setMix(next);setRanked(competition);started.current=null;}
   function solve(){
     cancel();setError('');setSolution(null);setPlaying(false);setStep(0);setBusy(true);
-    const w=new Worker(new URL('./catalog-worker.js',import.meta.url),{type:'module'});worker.current=w;
-    w.onmessage=({data})=>{cancel();if(data.error)setError(data.error);else setSolution({a:source.state,moves:data.moves});};
+    const w=import.meta.env.DEV?new Worker(new URL('./catalog-worker.js',import.meta.url),{type:'module'}):new Worker(new URL('./catalog-worker.js',import.meta.url));worker.current=w;
+    w.onmessage=({data})=>{cancel();if(data.error)setError(data.error);else setSolution({a:source.state,b:goal.state,moves:data.moves});};
     w.onerror=()=>{cancel();setError('求解模块加载失败。');};
     w.postMessage({model,a:source.state,b:goal.state,options:{traceA:source.trace,traceB:goal.trace,budgetMs:Number(budget)}});
   }
@@ -53,10 +55,10 @@ export default function CatalogWorkbench({model,row,tab,onRecord,player}){
     <div className="inline-controls"><Select aria-label="涂色" value={color} onValueChange={setColor} items={model.faceNames.map((n,i)=>opt(String(i),'颜色 '+n))}/><span className="paint-sample" style={{background:model.palette[Number(color)]}}/><Select aria-label="放大面" value={face} onValueChange={setFace} items={[opt('-1','展开全部面'),...model.faceNames.map((n,i)=>opt(String(i),'放大 '+n))]}/></div>
     <Board model={model} state={edit.state} face={Number(face)} paint={i=>{const c=edit.state.slice();c[i]=Number(color);assign({state:c,trace:null});}}/>
     <div className="inline-controls"><Button onClick={()=>assign({state,trace})}>载入练习局面</Button><Button onClick={()=>assign({state:model.solved,trace:[]})}>填为标准态</Button>{side==='B'&&<Button onClick={()=>assign(source)}>复制起点 A</Button>}</div>
-    <p className="hint">{model.stabilizer?'本型号可按块的位置和朝向逐组求解。':'手工局面采用限时搜索。较深局面可能超时；从练习载入的局面保留完整动作，可直接构造路径。'}</p>
-    {!model.stabilizer&&<Select value={budget} aria-label="搜索时限" onValueChange={setBudget} items={[opt('4000','4 秒'),opt('20000','20 秒'),opt('90000','90 秒')]}/>}
+    <p className="hint">{specialized?'本机可按块的位置和朝向构造解法。高阶公式可能较长，可跳至末步。':'手工局面采用限时搜索。较深局面可能超时；从练习载入的局面保留完整动作，可直接构造路径。'}</p>
+    {(!specialized||model.colorChain)&&<Select value={budget} aria-label="搜索时限" onValueChange={setBudget} items={[opt('4000','4 秒'),opt('20000','20 秒'),opt('90000','90 秒')]}/>}
     <div className="inline-controls"><Button disabled={busy} onClick={solve}>计算 A → B</Button>{busy&&<Button onClick={cancel}>取消</Button>}</div>{error&&<p role="alert">{error}</p>}</GlassCard>
-    <GlassCard className="panel"><h2>步骤回放</h2><Board model={model} state={solution?applyAll(model,solution.a,solution.moves.slice(0,step)):edit.state}/>
+    <GlassCard className="panel"><h2>步骤回放</h2><Board model={model} state={solution?(step===solution.moves.length?solution.b:applyAll(model,solution.a,solution.moves.slice(0,step))):edit.state}/>
     {solution&&<><p>{step} / {solution.moves.length} 步 · {step===solution.moves.length?'已到达目标 B':'下一步 '+notation(solution.moves[step])}</p><div className="inline-controls"><Button disabled={!step} onClick={()=>{setPlaying(false);setStep(step-1);}}>上一步</Button><Button onClick={()=>{if(step===solution.moves.length)setStep(0);setPlaying(!playing);}}>{playing?'暂停':'播放'}</Button><Button disabled={step===solution.moves.length} onClick={()=>{setPlaying(false);setStep(step+1);}}>下一步</Button><Button onClick={()=>{setPlaying(false);setStep(solution.moves.length);}}>末步</Button></div><details><summary>完整公式</summary><code>{solution.moves.map(notation).join(' ')||'零步'}</code></details></>}</GlassCard></div>;
   return <div className="work-grid"><GlassCard className="panel"><h2>{row.name}展开图</h2><Board model={model} state={state}/><p className="hint">{model.faceNames.length} 个面 · {state.length} 片 · {same(state,model.solved)?'已复原':'练习中'}</p></GlassCard>
     <GlassCard className="panel"><h2>转层</h2><Segments options={[opt('cw','正转'),opt('ccw','逆转')]} value={reverse?'ccw':'cw'} onValueChange={v=>setReverse(v==='ccw')} aria-label="转动方向"/>

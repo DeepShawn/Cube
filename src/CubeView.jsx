@@ -7,6 +7,8 @@ import React, {
 } from "react";
 import { applyMove, SOLVED } from "./cube.js";
 import "./cube-view.css";
+import { useMirrorMode, useDimensions } from "./mirror/mode.jsx";
+import { mirrorSurfaces, HEIGHT_FACES } from "./mirror/geometry.js";
 import { Button } from "./ui.jsx";
 
 const FACES = {
@@ -114,11 +116,12 @@ function camera({ yaw, pitch }) {
   return { forward, vector };
 }
 
-function surfacesInView(view, motion) {
+function surfacesInView(view, motion, mirror = null) {
   const result = [];
-  for (const s of motion ? allSurfaces : stickers) {
+  for (const s of mirror ? mirror.faces : motion ? allSurfaces : stickers) {
     // Only the two cut planes can become visible inside a turning slice.
-    if (s.inner && Math.abs(dot(s.normal, motion.axis)) < 0.9) continue;
+    if (!mirror && s.inner && Math.abs(dot(s.normal, motion.axis)) < 0.9)
+      continue;
     const turning = motion && dot(s.cubie, motion.axis) === 1;
     const turn = (v) => (turning ? rotate(v, motion.axis, motion.angle) : v);
     const normal = turn(s.normal);
@@ -128,7 +131,7 @@ function surfacesInView(view, motion) {
     const [x, y] = view.vector(center);
     const [a, b] = view.vector(turn(s.right));
     const [c, d] = view.vector(turn(s.down));
-    const size = 53;
+    const size = mirror ? mirror.scale : 53;
     const matrix = [
       a * size,
       b * size,
@@ -140,7 +143,10 @@ function surfacesInView(view, motion) {
     result.push({
       s,
       matrix: "matrix(" + matrix.join(" ") + ")",
-      depth: dot(center, view.forward),
+      depth:
+        mirror && !motion
+          ? dot(s.cubie, view.forward)
+          : dot(center, view.forward),
       facing,
     });
   }
@@ -175,6 +181,8 @@ function boundedPose(yaw, pitch) {
 }
 
 export function CubeView({ state = SOLVED, onMove, highlight }) {
+  const mirror = useMirrorMode();
+  const dimensions = useDimensions();
   const raw =
     typeof state === "string"
       ? state
@@ -233,10 +241,23 @@ export function CubeView({ state = SOLVED, onMove, highlight }) {
     return () => cancelAnimationFrame(frame.current);
   }, [raw]);
 
+  const colors = animation?.from || raw;
+  const geometry = useMemo(() => {
+    if (!mirror) return null;
+    const maxOuter =
+      Math.max(...[...HEIGHT_FACES].map((f) => dimensions[f])) /
+      dimensions.center;
+    return {
+      faces: mirrorSurfaces(stickers, allSurfaces, colors, dimensions),
+      scale: 83 / (0.5 + maxOuter),
+    };
+  }, [mirror, colors, dimensions]);
   function startGesture(event) {
     if (gesture.current || event.button !== 0) return;
     const target = event.target.closest?.("[data-sticker]");
-    const sticker = target ? stickers[Number(target.dataset.sticker)] : null;
+    const sticker = target
+      ? (geometry?.faces || stickers)[Number(target.dataset.sticker)]
+      : null;
     const isCenter = sticker && sticker.id % 9 === 4;
     gesture.current = {
       id: event.pointerId,
@@ -289,10 +310,9 @@ export function CubeView({ state = SOLVED, onMove, highlight }) {
   }
 
   const visible = useMemo(
-    () => surfacesInView(camera(pose), animation),
-    [pose, animation],
+    () => surfacesInView(camera(pose), animation, geometry),
+    [pose, animation, geometry],
   );
-  const colors = animation?.from || raw;
   return (
     <div className={"cube-viewport" + (dragging ? " is-dragging" : "")}>
       <svg
@@ -308,7 +328,9 @@ export function CubeView({ state = SOLVED, onMove, highlight }) {
         onPointerCancel={finishGesture}
         onLostPointerCapture={finishGesture}
       >
-        <title id={prefix + "-title"}>三阶魔方立体视图</title>
+        <title id={prefix + "-title"}>
+          {mirror ? "镜面三阶立体轮廓" : "三阶魔方立体视图"}
+        </title>
         <desc id={prefix + "-help"}>
           {onMove
             ? "拖动空白处或中心块可旋转视角，滑动边块或角块可转层。"
@@ -322,6 +344,21 @@ export function CubeView({ state = SOLVED, onMove, highlight }) {
               <stop offset="1" stopColor={tones[1]} />
             </linearGradient>
           ))}
+          {mirror && (
+            <linearGradient
+              id={prefix + "-silver"}
+              x1="0"
+              y1="0"
+              x2="1"
+              y2=".85"
+            >
+              <stop offset="0" stopColor="#eef3f6" />
+              <stop offset=".23" stopColor="#c0cbd0" />
+              <stop offset=".51" stopColor="#e4ebec" />
+              <stop offset=".73" stopColor="#aab7be" />
+              <stop offset="1" stopColor="#dce4e7" />
+            </linearGradient>
+          )}
           <radialGradient id={prefix + "-shadow"}>
             <stop offset="0" stopColor="#102325" stopOpacity=".25" />
             <stop offset=".58" stopColor="#102325" stopOpacity=".10" />
@@ -350,7 +387,7 @@ export function CubeView({ state = SOLVED, onMove, highlight }) {
                 width="1.006"
                 height="1.006"
                 rx=".085"
-                fill={s.inner ? "#1b2224" : "#263436"}
+                fill={s.inner ? "#202a2c" : "#263436"}
                 stroke="#192426"
                 strokeWidth=".013"
               />
@@ -363,9 +400,11 @@ export function CubeView({ state = SOLVED, onMove, highlight }) {
                     height=".89"
                     rx=".095"
                     fill={
-                      PALETTE[color]
-                        ? "url(#" + prefix + color + ")"
-                        : "#a3a6a0"
+                      mirror
+                        ? "url(#" + prefix + "-silver)"
+                        : PALETTE[color]
+                          ? "url(#" + prefix + color + ")"
+                          : "#a3a6a0"
                     }
                   />
                   <rect
@@ -375,7 +414,7 @@ export function CubeView({ state = SOLVED, onMove, highlight }) {
                     height=".89"
                     rx=".095"
                     fill="#122323"
-                    fillOpacity={(1 - facing) * 0.1}
+                    fillOpacity={(1 - facing) * (mirror ? 0.32 : 0.1)}
                     stroke="#fff"
                     strokeOpacity=".25"
                     strokeWidth=".012"

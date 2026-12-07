@@ -2,8 +2,17 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { SOLVED, applyMoves, validate } from "./cube.js";
 import { solveBetween } from "./solve.js";
 import { CubeView } from "./CubeView.jsx";
-import { Button, GlassCard, Select, Segments, FACE_COLORS, FACE_NAMES } from "./ui.jsx";
+import {
+  Button,
+  GlassCard,
+  Select,
+  Segments,
+  FACE_COLORS,
+  FACE_NAMES,
+} from "./ui.jsx";
 
+import { useMirrorMode } from "./mirror/mode.jsx";
+import { MirrorInput, thicknessError } from "./mirror/Editor.jsx";
 const FACES = "URFDLB";
 const checker = applyMoves(SOLVED, ["U2", "D2", "F2", "B2", "L2", "R2"]);
 const HOLD = {
@@ -20,8 +29,18 @@ function FaceEditor({ state, paint, color }) {
     <div className="net-scroll">
       <label className="face-picker">
         录入视图{" "}
-        <Select aria-label="录入视图" value={focus} onValueChange={setFocus}
-          items={[{value:"",label:"六面展开图"}, ...[...FACES].map(f => ({value:f, label:FACE_NAMES[f] + "面放大"}))]} />
+        <Select
+          aria-label="录入视图"
+          value={focus}
+          onValueChange={setFocus}
+          items={[
+            { value: "", label: "六面展开图" },
+            ...[...FACES].map((f) => ({
+              value: f,
+              label: FACE_NAMES[f] + "面放大",
+            })),
+          ]}
+        />
       </label>
       {focus && <p className="hint">{HOLD[focus]}按实物从左到右填入九格。</p>}
       <div className={focus ? "net focused-net" : "net"}>
@@ -61,6 +80,7 @@ function FaceEditor({ state, paint, color }) {
   );
 }
 export default function Solver({ practiceState, onPractice }) {
+  const mirror = useMirrorMode();
   const [a, setA] = useState(practiceState);
   const [b, setB] = useState(SOLVED);
   const [side, setSide] = useState("A");
@@ -108,7 +128,10 @@ export default function Solver({ practiceState, onPractice }) {
     setError("");
     setPlay(false);
     if (badA || badB) {
-      setError((badA ? "起点 A：" : "目标 B：") + (badA || badB));
+      setError(
+        (badA ? "起点 A：" : "目标 B：") +
+          (mirror ? thicknessError(badA || badB) : badA || badB),
+      );
       setResult(null);
       return;
     }
@@ -139,37 +162,74 @@ export default function Solver({ practiceState, onPractice }) {
     <div className="work-grid solver-grid">
       <GlassCard className="panel editor">
         <div className="section-top">
-          <h2>录入六面</h2>
-          <Segments aria-label="选择录入局面" value={side} onValueChange={setSide}
-            options={[{value:"A",label:"起点 A"}, {value:"B",label:"目标 B"}]} />
+          <h2>{mirror ? "按厚度录入六面" : "录入六面"}</h2>
+          <Segments
+            aria-label="选择录入局面"
+            value={side}
+            onValueChange={setSide}
+            options={[
+              { value: "A", label: "起点 A" },
+              { value: "B", label: "目标 B" },
+            ]}
+          />
         </div>
         <p className="hint">
-          白面朝上、绿面朝前。按照展开图选色填格，中心字母标明面向。
+          {mirror
+            ? "量每一块在当前面法线方向的厚度。选与该尺寸相同的中心，再点格子；示例厚度可按实物校准。"
+            : "白面朝上、绿面朝前。按照展开图选色填格，中心字母标明面向。"}
         </p>
-        <Segments className="color-palette" aria-label="选择贴纸颜色"
-          value={color} onValueChange={setColor}
-          options={[...FACES].map(f => ({value:f, label: <span className="color-label">
-            <i style={{background:FACE_COLORS[f]}}/>{FACE_NAMES[f].slice(-1)}
-            <small>{[...current].filter(x=>x===f).length}</small></span>}))} />
-        <FaceEditor
-          state={current}
-          color={color}
-          paint={(n, value) =>
-            edit(current.slice(0, n) + value + current.slice(n + 1))
-          }
-        />
+        {mirror ? (
+          <MirrorInput
+            state={current}
+            pick={color}
+            setPick={setColor}
+            paint={(n, value) =>
+              edit(current.slice(0, n) + value + current.slice(n + 1))
+            }
+          />
+        ) : (
+          <>
+            <Segments
+              className="color-palette"
+              aria-label="选择贴纸颜色"
+              value={color}
+              onValueChange={setColor}
+              options={[...FACES].map((f) => ({
+                value: f,
+                label: (
+                  <span className="color-label">
+                    <i style={{ background: FACE_COLORS[f] }} />
+                    {FACE_NAMES[f].slice(-1)}
+                    <small>{[...current].filter((x) => x === f).length}</small>
+                  </span>
+                ),
+              }))}
+            />
+            <FaceEditor
+              state={current}
+              color={color}
+              paint={(n, value) =>
+                edit(current.slice(0, n) + value + current.slice(n + 1))
+              }
+            />
+          </>
+        )}
         <div className="inline-controls">
           <Button onClick={() => edit(SOLVED)}>填为复原态</Button>
           <Button onClick={() => edit(practiceState)}>载入练习局面</Button>
           {side === "B" && (
             <>
               <Button onClick={() => edit(a)}>复制起点 A</Button>
-              <Button onClick={() => edit(checker)}>棋盘格目标</Button>
+              <Button onClick={() => edit(checker)}>
+                {mirror ? "错层目标" : "棋盘格目标"}
+              </Button>
             </>
           )}
         </div>
         <p className="hint">
-          还原实物时保留默认目标。想拼图案时，切到「目标 B」填入想要的六面。
+          {mirror
+            ? "保留复原目标可恢复成方形。切到「目标 B」可按厚度录入另一种可达的错层形状。"
+            : "还原实物时保留默认目标。想拼图案时，切到「目标 B」填入想要的六面。"}
         </p>
         <div className="inline-controls">
           <Button className="primary" disabled={busy} onClick={run}>
@@ -217,7 +277,9 @@ export default function Solver({ practiceState, onPractice }) {
                   ? "已到达目标 B。"
                   : step
                     ? "当前动作 " + result.moves[step - 1]
-                    : "从 A 开始，白上绿前。"}
+                    : mirror
+                      ? "从 A 开始，保持标定的 U、F 朝向。"
+                      : "从 A 开始，白上绿前。"}
             </p>
             <div className="moves">
               {result.moves.map((m, i) => (

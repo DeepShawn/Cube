@@ -120,14 +120,14 @@ function Solver({puzzle,practiceState}) {
     </GlassCard>
   </div>;
 }
-function Workbench({id,tab,onRecord,player}) {
+function Workbench({id,tab,onRecord,player,onNavigate}) {
   const puzzle=getPuzzle(id);
   const [round,setRound]=useState(()=>newRound(puzzle));
   const [start,setStart]=useState(null),[message,setMessage]=useState('');
   const clock=useRef(null);
   function reset(board) {clock.current=null;setStart(null);setMessage('');setRound(board);}
   function practice(state) {
-    reset({state,moves:[],history:[],ranked:false});location.hash='play';
+    reset({state,moves:[],history:[],ranked:false});if(onNavigate)onNavigate('play',id);else location.hash='play/'+id;
   }
   function turn(move) {
     const next=puzzle.apply(round.state,move),now=performance.now();

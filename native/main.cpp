@@ -1,4 +1,29 @@
-#include <QtWidgets>
+#include <QApplication>
+#include <QAbstractItemView>
+#include <QCheckBox>
+#include <QComboBox>
+#include <QDateTime>
+#include <QEasingCurve>
+#include <QFutureWatcher>
+#include <QGridLayout>
+#include <QHeaderView>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QLabel>
+#include <QLineEdit>
+#include <QPainter>
+#include <QPainterPath>
+#include <QPushButton>
+#include <QScrollArea>
+#include <QSettings>
+#include <QSignalBlocker>
+#include <QTabWidget>
+#include <QTableWidget>
+#include <QTimer>
+#include <QVariantAnimation>
+#include <QVector>
+#include <algorithm>
+#include <stdexcept>
 #include <QtConcurrent>
 #include <QElapsedTimer>
 #include "board.hpp"
@@ -111,6 +136,10 @@ class Window final : public QWidget {
     QLabel *playStatus,*caseText,*solveMessage,*clockText,*stats,*scrambleText;
     QTableWidget *scores;
     QGridLayout *turns;
+    QWidget *pinControls;
+    QList<QCheckBox*> pins;
+    QComboBox *wheel;
+    QLabel *editHint,*playHint;
     Replay *lessonReplay,*answer;
     QFutureWatcher<Result> *worker;
     QElapsedTimer stopwatch,virtualTime;
@@ -127,9 +156,12 @@ class Window final : public QWidget {
         virtualTime.invalidate();ranked=timed;traceKnown=start==solved||timed;baseTrace=timed?mixed:QStringList{};state=start;trail={start};pos=0;history.clear();tabs->setCurrentIndex(0);status();
     }
     void onTurn(const QString &m) {
-        if(!legal.contains(m))return;
+        if(!legal.contains(m)&&id!="clock")return;
+        QString next;
+        try { next=rules.call("turn",id,{state,m}).toString(); }
+        catch(const std::exception &e) { playStatus->setText(QString::fromUtf8(e.what()).section('\n',0,0));return; }
         if(ranked && !virtualTime.isValid())virtualTime.start();
-        state=rules.call("turn",id,{state,m}).toString();trail=trail.mid(0,pos+1);history=history.mid(0,pos);trail<<state;history<<m;++pos;
+        state=next;trail=trail.mid(0,pos+1);history=history.mid(0,pos);trail<<state;history<<m;++pos;
         if(ranked&&state==solved){record("虚拟",virtualTime.elapsed(),mixed);ranked=false;virtualTime.invalidate();}
         status();
     }
@@ -152,10 +184,15 @@ class Window final : public QWidget {
         for(Board* view:{playBoard,editBoard})view->configure(id,def);
         rebuildTurns();colors->clear();
         const QMap<QString,QString> names={{"U","白"},{"R","红"},{"F","绿"},{"D","黄"},{"L","橙"},{"B","蓝"}};
+        const bool special=id=="clock"||id=="sq1";
+        pinControls->setVisible(id=="clock");
+        for(auto *pin:pins)pin->setChecked(false);
+        editHint->setText(id=="clock"?"选择整点，点正、背面表盘录入。四个角的反面表针自动联动。":id=="sq1"?"选择实体角块或棱块，点上下层的 24 个扇区录入。角块连续占两格。点腰层切换方向。":"选择颜色，逐格填写 A、B。可放大并拖动展开图。");
+        playHint->setText(id=="clock"?"y2 翻面。按钮上的字母代表拨针组，数字代表拨动的格数。也可独立设置四枚拨针，选择转轮后步进。":id=="sq1"?"(x,y) 分别转动上下层，一格为 30°。/ 翻转右半体，切线被角块挡住时先调整层位。":"点击展开图或用下方转层键操作。′ 为逆向，2 为半圈。用 ＋ 放大、拖动查看细节。");
         for(int i=0;i<faces.size();++i){
             const auto &f=faces[i];const bool geometric=id.startsWith("pg-");
             const auto base=id=="pyram"&&f=="L"?"蓝":names.value(f,f);
-            colors->addItem(geometric?f:base+" · "+f,geometric?QString(QChar(65+i)):f);
+            colors->addItem(special?def["labels"].toStringList().value(i):geometric?f:base+" · "+f,geometric||special?QString(QChar(65+i)):f);
             if(geometric)colors->setItemData(i,QColor(def["palette"].toStringList().value(i)),Qt::DecorationRole);
         }
         lessons=rules.call("lessons",id).toList();{QSignalBlocker block(chapters);chapters->clear();for(const auto& l:lessons)chapters->addItem(l.toMap()["title"].toString());}
@@ -184,13 +221,21 @@ class Window final : public QWidget {
         const int generation=revision;worker->setProperty("revision",generation);
         solveMessage->setText("正在本机计算…");answer->hide();
         worker->setFuture(QtConcurrent::run([model=id,start=a,target=b,ta=traceA,tb=traceB]{
-            try{Rules background(model=="333"||model=="222");return Result{Rules::strings(background.call("solve",model,{start,target,ta,tb})),{}};}
+            try{Rules background(model=="333"||model=="222"||model=="mirror"||model.startsWith("pg-"));return Result{Rules::strings(background.call("solve",model,{start,target,ta,tb})),{}};}
             catch(const std::exception &e){return Result{{},QString::fromUtf8(e.what())};}
         }));
     }
     void buildPlay(){
         auto *box=tab(tabs,"练习");playStatus=label("");box->addWidget(playStatus);playBoard=new Board;box->addWidget(playBoard);
-        playBoard->turn=[this](QString m){onTurn(m);};box->addWidget(label("点展开图或用下方的转层键。U 是上面，′ 为逆时针，2 为半圈。金字塔小写字母转动小尖。"));
+        playBoard->turn=[this](QString m){onTurn(m);};playHint=label("");box->addWidget(playHint);
+        pinControls=new QWidget;auto *pinBox=new QVBoxLayout(pinControls);pinBox->setContentsMargins(0,0,0,0);auto *pinRow=line(pinBox);
+        for(auto name:QStringList{"UL","UR","DL","DR"}){auto *pin=new QCheckBox(name);pins<<pin;pinRow->addWidget(pin);}
+        auto *wheels=line(pinBox);wheel=new QComboBox;wheel->addItems({"UL","UR","DL","DR"});wheels->addWidget(wheel);
+        for(int n:{-1,1})button(wheels,n<0?"转轮 −1":"转轮 +1",[this,n]{
+            QStringList raised;for(auto *pin:pins)if(pin->isChecked())raised<<pin->text();
+            const auto seq=Rules::strings(rules.call("wheel",id,{raised.join(','),wheel->currentText(),QString::number(n)}));
+            for(const auto& token:seq)onTurn(token);
+        });box->addWidget(pinControls);
         turns=new QGridLayout;box->addLayout(turns);
         auto*r=line(box);button(r,"打乱",[this]{newMix();});button(r,"撤销",[this]{if(pos>0){state=trail[--pos];ranked=false;status();}});button(r,"重做",[this]{if(pos+1<trail.size()){state=trail[++pos];ranked=false;status();}});button(r,"复位",[this]{practice(solved);});
     }
@@ -200,8 +245,9 @@ class Window final : public QWidget {
     }
     void buildSolve(){
         auto*box=tab(tabs,"点色求解");auto*r=line(box);targetChoice=new QComboBox;targetChoice->addItems({"起点 A","目标 B"});colors=new QComboBox;r->addWidget(targetChoice);r->addWidget(colors);
-        box->addWidget(label("选择颜色，逐格填写当前面。A 为手上的局面，B 默认为复原态。"));editBoard=new Board;box->addWidget(editBoard);
-        editBoard->selectTile=[this](int i){if(id=="333"&&i%9==4)return;auto &s=targetChoice->currentIndex()?b:a;const auto ink=colors->currentData().toString();if(i>=0&&i<s.size()&&!ink.isEmpty()){s[i]=ink.front();(targetChoice->currentIndex()?traceB:traceA).clear();edited();}};
+        editHint=label("");box->addWidget(editHint);editBoard=new Board;box->addWidget(editBoard);
+        editBoard->selectTile=[this](int i){if(id=="333"&&i%9==4)return;auto &s=targetChoice->currentIndex()?b:a;const auto ink=colors->currentData().toString();if(i>=0&&i<s.size()&&!ink.isEmpty()){if(id=="clock"||id=="sq1")s=rules.call("edit",id,{s,QString::number(i),QString::number(ink.front().unicode()-65)}).toString();else s[i]=ink.front();
+            (targetChoice->currentIndex()?traceB:traceA).clear();edited();}};
         connect(targetChoice,&QComboBox::currentIndexChanged,this,[this]{drawEdit();});
         auto*c=line(box);button(c,"用练习局面",[this]{(targetChoice->currentIndex()?b:a)=state;(targetChoice->currentIndex()?traceB:traceA)=currentTrace();edited();});button(c,"重置所选",[this]{(targetChoice->currentIndex()?b:a)=solved;(targetChoice->currentIndex()?traceB:traceA)="[]";edited();});button(c,"复制 A 到 B",[this]{b=a;traceB=traceA;edited();});
         solveMessage=label("");box->addWidget(solveMessage);button(box,"计算 A → B",[this]{solve();});answer=new Replay(rules);box->addWidget(answer);answer->hide();answer->practice=[this](QString s){practice(s);};
@@ -246,7 +292,9 @@ int main(int argc,char **argv){
                 if(scrambled==solved)scrambled=engine.call("turn",id,{solved,moves.first()}).toString();
                 if(!engine.call("validate",id,{scrambled}).toString().isEmpty())return 3;
                 const auto goal=id.startsWith("pg-")?solved:engine.call("turn",id,{solved,moves.last()}).toString();
-                for(const auto &m:Rules::strings(engine.call("solve",id,{scrambled,goal})))scrambled=engine.call("turn",id,{scrambled,m}).toString();
+                const auto traced=QString::fromUtf8(QJsonDocument(QJsonArray::fromStringList(mix)).toJson(QJsonDocument::Compact));
+                const QStringList query=id.startsWith("pg-")?QStringList{scrambled,goal,traced,"[]"}:QStringList{scrambled,goal};
+                for(const auto &m:Rules::strings(engine.call("solve",id,query)))scrambled=engine.call("turn",id,{scrambled,m}).toString();
                 if(scrambled!=goal||engine.call("lessons",id).toList().isEmpty())return 4;
                 qInfo()<<id<<"native rules and A→B passed";
             }

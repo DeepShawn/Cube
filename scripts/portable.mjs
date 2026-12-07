@@ -1,6 +1,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import { build } from 'vite';
+import { gzipSync } from 'node:zlib';
 
 const base = new URL('https://example.invalid/Cube/');
 const escapeScript = code => code.replace(/<\/script/gi, '<\\/script');
@@ -34,22 +35,36 @@ async function inlineCss(dist, path, files) {
 }
 export async function writePortable(dist, files, notice) {
   let html = await readFile(join(dist, 'index.html'), 'utf8');
-  const workers = files.filter(path => /^solve-worker-[\w-]+\.js$/.test(basename(path)));
-  if (workers.length !== 1) throw new Error('Expected one compiled solver worker');
-  const worker = await readFile(join(dist, workers[0]), 'utf8');
-  const workerTag = '<script id="cube-offline-worker" type="text/plain">' +
-    escapeScript(worker) + '</script>';
+  const workers = files.filter(path => /-worker-[\w-]+\.js$/.test(basename(path)));
+  if (!workers.length) throw new Error('Missing compiled puzzle workers');
+  const workerTags = [];
+  const workerUrls = new Map();
+  for (const [i,path] of workers.entries()) {
+    const key = 'cube-worker-' + i;
+    workerTags.push('<script id="'+key+'" type="text/plain">'+escapeScript(await readFile(join(dist,path),'utf8'))+'</script>');
+    workerUrls.set(new URL(path, base).pathname, key);
+  }
+  const models = [];
+  for (const path of files.filter(p=>p.startsWith('models/') && p.endsWith('.json') && !p.endsWith('/index.json'))) {
+    const id=basename(path,'.json');
+    const data=gzipSync(await readFile(join(dist,path)),{level:6}).toString('base64');
+    models.push('<script type="application/octet-stream" id="cube-model-'+id+'">'+data+'</script>');
+  }
+  const workerTag=workerTags.join('')+models.join('');
   const links = [...html.matchAll(/<link\b[^>]*>/gi)];
   const entries = [...html.matchAll(/<script\b[^>]*\bsrc=["'][^"']+["'][^>]*>\s*<\/script>/gi)];
   if (entries.length !== 1) throw new Error('Expected one JavaScript entry in the app shell');
   const tag = entries[0][0];
   const entry = resolve(dist, assetPath(attribute(tag, 'src'), files));
   const js = await readFile(entry, 'utf8');
-  const reference = new URL(workers[0], base).pathname;
-  const literal = ['"', "'", String.fromCharCode(96)].map(q => q + reference + q).find(q => js.includes(q));
-  if (!literal) throw new Error('Could not embed compiled solver URL');
-  const declaration = "const cubeEmbeddedWorkerUrl = URL.createObjectURL(new Blob([document.getElementById('cube-offline-worker').textContent],{type:'text/javascript'}));\n";
-  const main = declaration + js.replaceAll(literal, 'cubeEmbeddedWorkerUrl');
+  let main=js;
+  for (const [url,key] of workerUrls) {
+    const literal = ['"', "'", String.fromCharCode(96)].map(q=>q+url+q).find(q=>main.includes(q));
+    if(!literal) throw new Error('Compiled worker URL missing: '+url);
+    main=main.replaceAll(literal,'cubeWorkerUrls['+JSON.stringify(key)+']');
+  }
+  const embeddedKeys=JSON.stringify([...workerUrls.values()]);
+  main="const cubeWorkerUrls=Object.fromEntries("+embeddedKeys+".map(id=>[id,URL.createObjectURL(new Blob([document.getElementById(id).textContent],{type:'text/javascript'}))]));\n"+main;
   // The glass components lazy-load an accessibility announcer. Collapse that
   // chunk and any other imported modules before removing the original URLs.
   const bundle = await build({
@@ -82,5 +97,5 @@ export async function writePortable(dist, files, notice) {
     escapeScript(JSON.stringify(notice)) + '</script>';
   html = html.replace('</body>', () => licenses + '</body>');
   await mkdir('portable', { recursive: true });
-  await writeFile('portable/Cube-W1.html', html);
+  await writeFile('portable/Cube.html', html);
 }

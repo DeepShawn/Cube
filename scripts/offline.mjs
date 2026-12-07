@@ -21,7 +21,7 @@ async function listFiles(relative = '') {
   for (const entry of await readdir(join(dist, relative), {withFileTypes: true})) {
     const path = posix.join(relative, entry.name);
     if (entry.isDirectory()) files.push(...await listFiles(path));
-    else if (entry.isFile() && path !== 'sw.js') files.push(path);
+    else if (entry.isFile() && path !== 'sw.js' && !entry.name.startsWith('.')) files.push(path);
   }
   return files.sort();
 }
@@ -67,4 +67,4 @@ self.addEventListener('fetch', event => {
 `;
 await writeFile(join(dist, 'sw.js'), worker);
 await writePortable(dist, files, notice);
-console.log('Offline release ' + release + ' · ' + files.length + ' cached files · portable/Cube-W1.html');
+console.log('Offline release ' + release + ' · ' + files.length + ' cached files · portable/Cube.html');

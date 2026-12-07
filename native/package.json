@@ -1,0 +1,7 @@
+{
+  "name": "cube-native-build",
+  "version": "0.2.0",
+  "private": true,
+  "type":"module",
+  "devDependencies": {"typescript":"5.9.3"}
+}
