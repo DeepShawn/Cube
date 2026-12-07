@@ -87,7 +87,7 @@ protected:
     void animate(qreal to){pulse.stop();pulse.setStartValue(amount);pulse.setEndValue(to);pulse.start();}
 public:
     explicit GlassAction(const QString &text):QPushButton(text) {
-        setMinimumHeight(38);setSizePolicy(QSizePolicy::MinimumExpanding,QSizePolicy::Fixed);
+        setMinimumSize(26,38);setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Fixed);
         pulse.setDuration(250);pulse.setEasingCurve(QEasingCurve::OutCubic);
         connect(&pulse,&QVariantAnimation::valueChanged,this,[this](const QVariant& v){amount=v.toDouble();update();});
         connect(this,&QPushButton::pressed,this,[this]{animate(1);});
@@ -99,9 +99,17 @@ QPushButton* button(QLayout *row,const QString &s,std::function<void()> fn){
     auto *b=new GlassAction(s); row->addWidget(b);QObject::connect(b,&QPushButton::clicked,b,std::move(fn));return b;
 }
 QHBoxLayout* line(QVBoxLayout* parent){auto *r=new QHBoxLayout; r->setSpacing(4);parent->addLayout(r);return r;}
+class PageScroll final : public QScrollArea {
+protected:
+    bool viewportEvent(QEvent *event) override {
+        const bool handled=QScrollArea::viewportEvent(event);
+        if(event->type()==QEvent::Resize&&widget())widget()->setFixedWidth(viewport()->width());
+        return handled;
+    }
+};
 QVBoxLayout* tab(QTabWidget* tabs,const QString &name){
-    auto *sc=new QScrollArea; sc->setWidgetResizable(true);sc->setFrameShape(QFrame::NoFrame);
-    auto *body=new QFrame;body->setObjectName("cubeCard");body->setFrameShape(QFrame::StyledPanel);auto *layout=new QVBoxLayout(body);layout->setContentsMargins(8,8,8,8);layout->setAlignment(Qt::AlignTop);
+    auto *sc=new PageScroll;sc->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff); sc->setWidgetResizable(true);sc->setFrameShape(QFrame::NoFrame);
+    auto *body=new QFrame;body->setObjectName("cubeCard");body->setFrameShape(QFrame::StyledPanel);auto *layout=new QVBoxLayout(body);layout->setSizeConstraint(QLayout::SetNoConstraint);layout->setContentsMargins(8,8,8,8);layout->setAlignment(Qt::AlignTop);
     sc->setWidget(body);tabs->addTab(sc,name);return layout;
 }
 
@@ -418,6 +426,7 @@ public:
         for(const auto &model:QStringList{"333","222","pyram","clock","sq1","mirror","band222","gearshift"}){
             const int i=catalog->findData(model);if(i<0)return false;catalog->setCurrentIndex(i);QApplication::processEvents();
             if(lessons.isEmpty()||!snapshot(model+"-practice"))return false;
+            for(auto *scroll:findChildren<QScrollArea*>())if(scroll->isVisible()&&scroll->widget()->width()>scroll->viewport()->width()+1)return false;
             tabs->setCurrentIndex(1);showCourse(0);
             if(!snapshot(model+"-lesson"))return false;
             const auto course=lessons.first().toMap();
@@ -437,6 +446,11 @@ public:
         auto *bar=line(root);bar->addWidget(catalog,1);auto *about=new QToolButton;about->setText("ⓘ");about->setAccessibleName("开源组件与许可");bar->addWidget(about);connect(about,&QToolButton::clicked,this,[this]{notices();});tabs=new QTabWidget;root->addWidget(tabs);buildPlay();buildLearn();buildSolve();buildTime();
         connect(catalog,&QComboBox::currentIndexChanged,this,[this]{loadModel();});
         connect(tabs,&QTabWidget::currentChanged,this,[this](int index){if(index!=1)lessonReplay->stop();if(index!=2)answer->stop();});
+        for(auto *combo:findChildren<QComboBox*>()){
+            combo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+            combo->setMinimumContentsLength(combo==catalog?9:combo==chapters?8:2);
+            combo->setMinimumWidth(30);combo->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Fixed);
+        }
         resize(520,740);loadModel();
     }
 };
