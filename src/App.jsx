@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { SOLVED, applyMove, applyMoves, scramble } from "./cube.js";
 import { CubeView } from "./CubeView.jsx";
-import { Button, GlassCard, GlassTabs, Segments, Input, FACE_NAMES } from "./ui.jsx";
+import { Button, Card, Tabs, Segments, Input, FACE_NAMES, isShortcutControl } from "./ui.jsx";
 import Lessons from "./Lessons.jsx";
 import Solver from "./Solver.jsx";
 import { PhysicalTimer, Scores, useElapsed } from "./Timing.jsx";
@@ -21,13 +21,25 @@ import {specialScramble} from "./special/rules.js";
 import "./style.css";
 import "./catalog/catalog.css";
 
+const navigationIcons = {
+  play: <><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z"/><path d="m4.5 7.8 7.5 4.3 7.5-4.3M12 12v8.2"/></>,
+  learn: <><path d="M3.5 5.5c3-1.2 6-.8 8.5 1.1 2.5-1.9 5.5-2.3 8.5-1.1v12.3c-3-1.2-5.7-.8-8.5 1.1-2.8-1.9-5.5-2.3-8.5-1.1Z"/><path d="M12 7v11.7"/></>,
+  solve: <><path d="M4 5.5h6.5V12H4zM4 15h6.5v5H4zM13.5 13.5H20V20h-6.5z"/><path d="m17 2 4 4-4 4-4-4z"/></>,
+  time: <><circle cx="12" cy="13.5" r="7.5"/><path d="M9.5 2.5h5M12 6V3m5.5 4.5 1.5-1.7M12 14l2.7-3.2"/></>,
+  catalog: <><rect x="3.5" y="3.5" width="6.5" height="6.5" rx="1.3"/><rect x="14" y="3.5" width="6.5" height="6.5" rx="1.3"/><rect x="3.5" y="14" width="6.5" height="6.5" rx="1.3"/><rect x="14" y="14" width="6.5" height="6.5" rx="1.3"/></>,
+};
+
+function NavigationIcon({ name }) {
+  return <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{navigationIcons[name]}</svg>;
+}
+
 const TABS = [
   ["play", "练习"],
   ["learn", "教学"],
   ["solve", "求解"],
   ["time", "计时与成绩"],
   ["catalog","目录"],
-].map(([value, label]) => ({ value, label }));
+].map(([value, label]) => ({ value, label, icon: <NavigationIcon name={value} /> }));
 function currentTab() {
   const t = location.hash.slice(1).split("/")[0];
   return TABS.some((x) => x.value === t) ? t : "play";
@@ -67,9 +79,8 @@ function Brand() {
         <i />
         <i />
         <i />
-        <i />
       </span>{" "}
-      Cube<span className="brand-by"> / DeepShawn</span>
+      <span className="brand-name">Cube</span><span className="brand-by">DeepShawn</span>
     </span>
   );
 }
@@ -234,7 +245,7 @@ function App() {
         e.altKey ||
         e.metaKey ||
         e.ctrlKey ||
-        /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName)
+        isShortcutControl(e)
       )
         return;
       if (/^[URFDLB]$/i.test(e.key)) {
@@ -254,7 +265,7 @@ function App() {
           <a className="brand-link" href="#play" aria-label="Cube 练习首页">
             <Brand />
           </a>
-          <GlassTabs
+          <Tabs
             aria-label="主导航"
             className="main-tabs"
             options={TABS}
@@ -272,10 +283,10 @@ function App() {
           {tab!=="catalog"&&<Button className="model-switch" onClick={()=>navigate("catalog")}>更换型号</Button>}
         </div>
         {isThree && tab === "play" && (
-          <div className="work-grid">
-            <GlassCard className="display-panel">
+          <div className="work-grid practice-grid">
+            <Card className="display-panel">
               <div className="display-meta">
-                <span>互动视图</span>
+                <span className="stage-heading">互动视图</span>
                 <span className="view-state">
                   <i />
                   {activeNote}
@@ -290,9 +301,9 @@ function App() {
                 <span className="mono">{board.pos} 步</span>
                 <Button onClick={() => navigate("solve")}>{puzzle==="mirror"?"按厚度求解":"点色求解"} ↗</Button>
               </div>
-            </GlassCard>
+            </Card>
             <div className="sidebar">
-              <GlassCard className="panel">
+              <Card className="panel">
                 <div className="section-top">
                   <h2>转层控制</h2>
                   <span className="mono">{formatTime(elapsed)}</span>
@@ -303,11 +314,11 @@ function App() {
                   {[..."URFDLB"].map((f) => (
                     <Button
                       key={f}
+                      className="turn-key"
                       aria-label={"转动 " + f + power}
                       onClick={() => move(f + power)}
                     >
-                      <b>{f + power}</b>
-                      <small>{FACE_NAMES[f][0]}面</small>
+                      <span className="turn-label"><b>{f + power}</b><small>{FACE_NAMES[f][0]}面</small></span>
                     </Button>
                   ))}
                 </div>
@@ -326,8 +337,8 @@ function App() {
                   </Button>
                   <Button onClick={() => practice(SOLVED)}>复位</Button>
                 </div>
-              </GlassCard>
-              <GlassCard className="panel recipe-card rounded-2xl">
+              </Card>
+              <Card className="panel recipe-card">
                 <div className="section-top">
                   <h2>当前打乱</h2>
                   <Button
@@ -345,7 +356,7 @@ function App() {
                     ? "首次有效转层开始计时，复原后自动保存。"
                     : "重新打乱即可开始一轮计时练习。"}
                 </p>
-              </GlassCard>
+              </Card>
             </div>
           </div>
         )}
@@ -365,6 +376,7 @@ function App() {
               <label>
                 本地玩家{" "}
                 <Input
+                  aria-label="本地玩家"
                   maxLength={40}
                   value={player}
                   onValueChange={setPlayer}

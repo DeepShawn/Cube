@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Button, GlassCard, Segments, Select, Slider } from "../ui.jsx";
+import { Button, Card, Segments, Select, Slider } from "../ui.jsx";
 import { ClockBoard, ClockControls, ClockPicker } from "./Clock.jsx";
 import { SquareBoard, SquareControls, SquarePicker } from "./SquareOne.jsx";
 import {
@@ -133,7 +133,7 @@ function Tutorial({ id, spec, onPractice }) {
   );
   return (
     <div className="work-grid">
-      <GlassCard className="panel">
+      <Card className="panel">
         <div className="section-top">
           <h2>机构与转法</h2>
         </div>
@@ -153,8 +153,8 @@ function Tutorial({ id, spec, onPractice }) {
         <p>{item.body}</p>
         <p className="hint">{item.goal}</p>
         <Button onClick={() => onPractice(start)}>从例题起点跟练</Button>
-      </GlassCard>
-      <GlassCard className="panel">
+      </Card>
+      <Card className="panel">
         <h2>公式演示</h2>
         <Review
           key={index}
@@ -163,7 +163,7 @@ function Tutorial({ id, spec, onPractice }) {
           moves={item.moves}
           onPractice={onPractice}
         />
-      </GlassCard>
+      </Card>
     </div>
   );
 }
@@ -204,7 +204,7 @@ function Editor({ id, spec, current, onPractice }) {
   }
   return (
     <div className="work-grid">
-      <GlassCard className="panel">
+      <Card className="panel">
         <div className="section-top">
           <h2>{id === "clock" ? "录入表盘" : "录入实体块"}</h2>
           <Segments
@@ -242,8 +242,8 @@ function Editor({ id, spec, current, onPractice }) {
             {error}
           </p>
         )}
-      </GlassCard>
-      <GlassCard className="panel">
+      </Card>
+      <Card className="panel">
         <h2>{result ? "解法回放" : "目标预览"}</h2>
         {result ? (
           <Review
@@ -256,7 +256,7 @@ function Editor({ id, spec, current, onPractice }) {
         ) : (
           <spec.Board state={b} />
         )}
-      </GlassCard>
+      </Card>
     </div>
   );
 }
@@ -316,7 +316,7 @@ function Workbench({ id, tab, onRecord, player, onNavigate }) {
     );
   return (
     <div className="work-grid">
-      <GlassCard className="panel special-board">
+      <Card className="panel special-board">
         <div className="section-top">
           <h2>互动视图</h2>
           <span className="mono">
@@ -329,9 +329,9 @@ function Workbench({ id, tab, onRecord, player, onNavigate }) {
           </span>
         </div>
         <spec.Board state={current} />
-      </GlassCard>
+      </Card>
       <div className="sidebar">
-        <GlassCard className="panel">
+        <Card className="panel">
           <h2>{id === "clock" ? "拨针与齿轮" : "转层与切片"}</h2>
           <spec.Controls state={current} move={apply} />
           <div className="inline-controls">
@@ -353,14 +353,14 @@ function Workbench({ id, tab, onRecord, player, onNavigate }) {
             </Button>
             <Button onClick={() => takeOver(spec.solved())}>复位</Button>
           </div>
-        </GlassCard>
-        <GlassCard className="panel recipe-card">
+        </Card>
+        <Card className="panel recipe-card">
           <div className="section-top">
             <h2>当前打乱</h2>
             <Button onClick={() => replace(practiceBoard(id))}>重新打乱</Button>
           </div>
           <code>{board.scramble.join(" ") || "自由局面"}</code>
-        </GlassCard>
+        </Card>
       </div>
     </div>
   );

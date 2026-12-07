@@ -1,5 +1,5 @@
 import React,{useEffect,useMemo,useRef,useState} from 'react';
-import {Button,GlassCard,Segments,Select} from '../ui.jsx';
+import {Button,Card,Segments,Select} from '../ui.jsx';
 import {supportsBigCube} from './advanced-solvers.js';
 import Board from './Board.jsx';
 import CatalogCourse from './Course.jsx';
@@ -55,18 +55,18 @@ export default function CatalogWorkbench({model,row,tab,onRecord,player,onNaviga
   if(tab==='learn')return <CatalogCourse model={model} row={row} state={state}
     onPractice={moves=>{reset(moves,false);if(onNavigate)onNavigate('play',model.id);else location.hash='play/'+model.id;}}
     onSolve={()=>{cancel();setPlaying(false);setStep(0);setSolution(null);setError('');setSource({state,trace});setGoal({state:model.solved,trace:[]});setSide('A');if(onNavigate)onNavigate('solve',model.id);else location.hash='solve/'+model.id;}}/>;
-  if(tab==='solve')return <div className="work-grid"><GlassCard className="panel"><h2>手工录入</h2>
+  if(tab==='solve')return <div className="work-grid"><Card className="panel"><h2>手工录入</h2>
     <Segments options={[opt('A','起点 A'),opt('B','目标 B')]} value={side} onValueChange={setSide} aria-label="编辑局面"/>
     <div className="inline-controls"><Select aria-label="涂色" value={color} onValueChange={setColor} items={model.faceNames.map((n,i)=>opt(String(i),'颜色 '+n))}/><span className="paint-sample" style={{background:model.palette[Number(color)]}}/><Select aria-label="放大面" value={face} onValueChange={setFace} items={[opt('-1','展开全部面'),...model.faceNames.map((n,i)=>opt(String(i),'放大 '+n))]}/></div>
     <Board model={model} state={edit.state} face={Number(face)} paint={i=>{const c=edit.state.slice();c[i]=Number(color);assign({state:c,trace:null});}}/>
     <div className="inline-controls"><Button onClick={()=>assign({state,trace})}>载入练习局面</Button><Button onClick={()=>assign({state:model.solved,trace:[]})}>填为标准态</Button>{side==='B'&&<Button onClick={()=>assign(source)}>复制起点 A</Button>}</div>
     <p className="hint">{specialized?'本机可按块的位置和朝向构造解法。高阶公式可能较长，可跳至末步。':'手工局面可选择限时或持续搜索。较深局面可能需要很长时间，计算期间可随时取消。从练习载入的局面保留完整动作，可以直接生成路径。'}</p>
     {(!specialized||model.colorChain)&&<Select value={budget} aria-label="搜索时限" onValueChange={setBudget} items={[opt('4000','4 秒'),opt('20000','20 秒'),opt('90000','90 秒'),opt('0','持续搜索（可取消）')]}/>}
-    <div className="inline-controls"><Button disabled={busy} onClick={solve}>计算 A → B</Button>{busy&&<Button onClick={cancel}>取消</Button>}</div>{error&&<p role="alert">{error}</p>}</GlassCard>
+    <div className="inline-controls"><Button disabled={busy} onClick={solve}>计算 A → B</Button>{busy&&<Button onClick={cancel}>取消</Button>}</div>{error&&<p role="alert">{error}</p>}</Card>
     <Replay model={model} solution={solution} editState={edit.state} step={step} setStep={setStep} playing={playing} setPlaying={setPlaying}/></div>;
-  return <div className="work-grid"><GlassCard className="panel"><h2>{row.name}展开图</h2><Board model={model} state={state}/><p className="hint">{model.faceNames.length} 个面 · {state.length} 片 · {same(state,model.solved)?'已复原':'练习中'}</p></GlassCard>
-    <GlassCard className="panel"><h2>转层</h2><Segments options={[opt('cw','正转'),opt('ccw','逆转')]} value={reverse?'ccw':'cw'} onValueChange={v=>setReverse(v==='ccw')} aria-label="转动方向"/>
+  return <div className="work-grid"><Card className="panel"><h2>{row.name}展开图</h2><Board model={model} state={state}/><p className="hint">{model.faceNames.length} 个面 · {state.length} 片 · {same(state,model.solved)?'已复原':'练习中'}</p></Card>
+    <Card className="panel"><h2>转层</h2><Segments options={[opt('cw','正转'),opt('ccw','逆转')]} value={reverse?'ccw':'cw'} onValueChange={v=>setReverse(v==='ccw')} aria-label="转动方向"/>
     <div className="inline-controls turn-list">{(layers.length<=36?model.selectable:model.selectable.filter(name=>/^[URFDLB]$/.test(name))).map(name=><Button key={name} onClick={()=>move([name,reverse?-1:1])}>{name}</Button>)}</div>
     {layers.length>36&&<div className="inline-controls"><Select aria-label="选择转层" items={layers} value={layer} onValueChange={setLayer}/><Button onClick={()=>move([layer,reverse?-1:1])}>转动选定层</Button></div>}
-    <div className="inline-controls"><Button disabled={position===0} onClick={()=>seekHistory(-1)}>撤销</Button><Button disabled={position===history.length} onClick={()=>seekHistory(1)}>重做</Button><Button onClick={()=>reset(scrambleModel(model,8),true)}>重新打乱</Button><Button onClick={()=>reset([],false)}>复位</Button></div><p className="scramble"><strong>打乱公式</strong><code>{mix.map(notation).join(' ')||'标准态'}</code></p></GlassCard></div>;
+    <div className="inline-controls"><Button disabled={position===0} onClick={()=>seekHistory(-1)}>撤销</Button><Button disabled={position===history.length} onClick={()=>seekHistory(1)}>重做</Button><Button onClick={()=>reset(scrambleModel(model,8),true)}>重新打乱</Button><Button onClick={()=>reset([],false)}>复位</Button></div><p className="scramble"><strong>打乱公式</strong><code>{mix.map(notation).join(' ')||'标准态'}</code></p></Card></div>;
 }

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Button, GlassCard, Select, Segments, Switch, Modal } from "./ui.jsx";
+import { Button, Card, Select, Segments, Switch, Modal, isShortcutControl } from "./ui.jsx";
 import { scramble } from "./cube.js";
 import { getPuzzle } from "./puzzles/index.js";
 import {
@@ -113,8 +113,7 @@ function TimerPad({ player, record, visible, puzzle, scrambleFactory }) {
         !visible ||
         event.code !== "Space" ||
         event.repeat ||
-        /^(INPUT|SELECT|BUTTON|TEXTAREA|A)$/.test(event.target?.tagName) ||
-        event.target?.closest('[role="radio"]')
+        isShortcutControl(event)
       )
         return;
       event.preventDefault();
@@ -124,7 +123,7 @@ function TimerPad({ player, record, visible, puzzle, scrambleFactory }) {
     return () => window.removeEventListener("keydown", key);
   });
   return (
-    <GlassCard className="panel timer-pad">
+    <Card className="panel timer-pad">
       <div className="section-top">
         <h2>实物计时</h2>
         <label className="mini timer-switch">
@@ -160,7 +159,7 @@ function TimerPad({ player, record, visible, puzzle, scrambleFactory }) {
           {moves === null ? "正在生成…" : moves || "请自行打乱实物后开始计时。"}
         </code>
       </div>
-    </GlassCard>
+    </Card>
   );
 }
 export function Scores({ records, player, refresh, onError, puzzle = "333" }) {
@@ -200,7 +199,7 @@ export function Scores({ records, player, refresh, onError, puzzle = "333" }) {
     setTimeout(() => URL.revokeObjectURL(url), 2000);
   }
   return (
-    <GlassCard className="panel">
+    <Card className="panel">
       <div className="section-top">
         <h2>本地成绩</h2>
         <Select
@@ -320,6 +319,6 @@ export function Scores({ records, player, refresh, onError, puzzle = "333" }) {
           }}
         />
       </div>
-    </GlassCard>
+    </Card>
   );
 }

@@ -1,5 +1,5 @@
 import React, {useEffect,useRef,useState} from 'react';
-import {Button, GlassCard, Segments, Select} from '../ui.jsx';
+import {Button, Card, Segments, Select} from '../ui.jsx';
 import {formatTime} from '../records.js';
 import {getPuzzle} from './index.js';
 import {inverse} from './common.js';
@@ -67,17 +67,17 @@ function Tutorial({puzzle,practice}) {
   const lesson=puzzle.lessons[Number(chapter)];
   const start=run(puzzle,puzzle.solved,inverse(lesson.algorithm));
   return <div className="work-grid puzzle-workbench">
-    <GlassCard className="panel"><h2>公式教程</h2>
+    <Card className="panel"><h2>公式教程</h2>
       <Select aria-label="选择课程" value={chapter} onValueChange={setChapter}
         items={puzzle.lessons.map((x,i)=>({value:String(i),label:(i+1)+' · '+x.title}))}/>
       <h3>{lesson.title}</h3><p>{lesson.goal}</p>
       <ol className="puzzle-steps">{lesson.steps.map(s=><li key={s}>{s}</li>)}</ol>
       <p className="puzzle-formula mono">{lesson.algorithm.join(' ')}</p>
       <Button onClick={()=>practice(start)}>从示例起点自己拼</Button>
-    </GlassCard>
-    <GlassCard className="panel"><h2>逐步演示</h2>
+    </Card>
+    <Card className="panel"><h2>逐步演示</h2>
       <Replay key={chapter} puzzle={puzzle} start={start} moves={lesson.algorithm} label="示例已还原"/>
-    </GlassCard>
+    </Card>
   </div>;
 }
 function Solver({puzzle,practiceState}) {
@@ -104,7 +104,7 @@ function Solver({puzzle,practiceState}) {
   }
   const colors=palette(puzzle.id),names=colorNames(puzzle.id);
   return <div className="work-grid puzzle-workbench">
-    <GlassCard className="panel"><div className="section-top"><h2>{puzzle.id==='222'?'六面录入':'四面录入'}</h2>
+    <Card className="panel"><div className="section-top"><h2>{puzzle.id==='222'?'六面录入':'四面录入'}</h2>
       <Segments options={[{value:'A',label:'起点 A'},{value:'B',label:'目标 B'}]} value={side} onValueChange={setSide}/></div>
       <p className="hint">{puzzle.id==='222'?'保持白上、绿前、红右的参考方向，两次录入使用同一握法。':'正视绿面，上尖朝上。绿、红、蓝面朝上的尖都是 U；底面展开图朝上的尖是 B。'}</p>
       <div className="inline-controls puzzle-palette">{puzzle.faces.map(f=><Button key={f} aria-pressed={color===f}
@@ -114,10 +114,10 @@ function Solver({puzzle,practiceState}) {
         {side==='B'&&<><Button onClick={()=>edit(a)}>复制起点 A</Button><Button onClick={()=>edit(run(puzzle,puzzle.solved,puzzle.id==='222'?['R2','F2','R2']:['U','L',"U'","L'"]))}>载入图案目标</Button></>}</div>
       <div className="inline-controls"><Button className="primary" disabled={busy} onClick={solve}>{busy?'计算中…':'计算 A → B'}</Button>{busy&&<Button onClick={cancel}>取消计算</Button>}</div>
       {error&&<p className="error" role="alert">{error}</p>}
-    </GlassCard>
-    <GlassCard className="panel"><h2>{result?'解法回放':side==='A'?'起点预览':'目标预览'}</h2>
+    </Card>
+    <Card className="panel"><h2>{result?'解法回放':side==='A'?'起点预览':'目标预览'}</h2>
       {result?<Replay key={result.id} puzzle={puzzle} start={result.start} moves={result.moves} label="已到达目标 B"/>:<Model puzzle={puzzle} state={state}/>}
-    </GlassCard>
+    </Card>
   </div>;
 }
 function Workbench({id,tab,onRecord,player,onNavigate}) {
@@ -147,12 +147,12 @@ function Workbench({id,tab,onRecord,player,onNavigate}) {
   if(tab==='learn') return <Tutorial puzzle={puzzle} practice={practice}/>;
   if(tab==='solve') return <Solver puzzle={puzzle} practiceState={round.state}/>;
   return <div className="work-grid puzzle-workbench">
-    <GlassCard className="panel puzzle-stage"><div className="section-top"><h2>{puzzle.title}练习</h2><Time start={start}/></div>
+    <Card className="panel puzzle-stage"><div className="section-top"><h2>{puzzle.title}练习</h2><Time start={start}/></div>
       <Model puzzle={puzzle} state={round.state} onTurn={turn}/>
       <p className="hint">{puzzle.id==='222'?'拖动查看各面，轻点可见面顺时针转一层。':'拖动查看背面，点尖顶轻转一尖，点倒三角轴心转动整层。'}</p>
       <p role="status">{message || (round.ranked?'首次转动开始计时，复原后记入本机成绩。':'自由练习')}</p>
-    </GlassCard>
-    <GlassCard className="panel"><h2>转动与打乱</h2><p className="hint">{puzzle.id==='222'?'正视对应面判断转向。带撇号逆转，2 表示半圈。':'从对应顶点向内看，大写转整层，小写转尖顶。带撇号逆转 120°。'}</p>
+    </Card>
+    <Card className="panel"><h2>转动与打乱</h2><p className="hint">{puzzle.id==='222'?'正视对应面判断转向。带撇号逆转，2 表示半圈。':'从对应顶点向内看，大写转整层，小写转尖顶。带撇号逆转 120°。'}</p>
       <div className="puzzle-controls">{puzzle.moveNames.map(m=><Button key={m} aria-label={'转动 '+m} onClick={()=>turn(m)}>{m}</Button>)}</div>
       <div className="inline-controls"><Button className="primary" onClick={()=>reset(newRound(puzzle))}>重新打乱</Button>
         <Button disabled={!round.history.length} onClick={()=>{
@@ -162,7 +162,7 @@ function Workbench({id,tab,onRecord,player,onNavigate}) {
         <Button onClick={()=>practice(puzzle.solved)}>从复原态练习</Button></div>
       {round.moves.length>0&&<p className="puzzle-formula"><strong>本局打乱</strong>　{round.moves.join(' ')}</p>}
       {round.history.length>0&&<p className="puzzle-formula"><strong>已转 {round.history.length} 步</strong>　{round.history.join(' ')}</p>}
-    </GlassCard>
+    </Card>
   </div>;
 }
 export default function PuzzleWorkbench(props) {return <Workbench key={props.id} {...props}/>;}

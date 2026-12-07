@@ -32,7 +32,7 @@ Cube 帮你把手中的魔方拧到指定局面。选定型号后，可以学公
 
 ## Web 与原生端
 
-Web 的**操作按钮**直接导入 DeepShawn/liquid-glass 的 GlassButton。导航、卡片、分段选择、输入框、选择器、开关等其余通用界面控件来自 DeepShawn/LiquidUI。魔方贴纸、轮廓和刻度由专用模型绘制。两个仓库均锁定为 Git 子模块。
+Web 使用 Google 官方的 **Material Web 2.5.0**（`@material/web`），以 Material 3 Expressive 的色彩、形状和排印组织练习、教学、求解、计时与目录。按钮、卡片和开关使用上游实验组件，页签和表单使用正式组件。主题与控件随网站和单文件离线版打包。魔方贴纸、轮廓与刻度按对应机构绘制。
 
 Android、iOS 与 Windows 编译同一份 C++ / Qt 6 原生客户端。通过 Qt Widgets 接收本机触摸和键盘事件，通过 QPainter 与 LiquidUI 的 C++ 光栅接口绘制，动作按钮在本机实现 liquid-glass 的按压和高光。课程、规则、模型和求解表随包分发。Qt 的本地脚本引擎只用于运行规则和求解。三端界面均不使用 WebView。Android 提供 ARM64 测试 APK，Windows 提供携带所需 DLL 的 x64 压缩包，iOS 提供模拟器构建和需自行签名的设备 IPA。[原生构建与使用说明](native/README.md)
 
@@ -40,10 +40,9 @@ Android、iOS 与 Windows 编译同一份 C++ / Qt 6 原生客户端。通过 Qt
 
 ## 本地运行
 
-使用 Node.js 24，首次检出后初始化两个子模块。
+Web 使用 Node.js 24。
 
 ```sh
-git submodule update --init --recursive
 npm ci
 npm test
 npm run dev

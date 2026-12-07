@@ -4,7 +4,7 @@ import {
   Disclosure,
   FACE_COLORS,
   FACE_NAMES,
-  GlassCard,
+  Card,
   Segments,
   Select,
   Slider,
@@ -263,7 +263,7 @@ function Learn({ onPractice }) {
     );
   return (
     <div className="work-grid">
-      <GlassCard className="panel">
+      <Card className="panel">
         <h2>按图案复原</h2>
         <Select
           aria-label="选择课程"
@@ -280,8 +280,8 @@ function Learn({ onPractice }) {
             <li key={s}>{s}</li>
           ))}
         </ol>
-      </GlassCard>
-      <GlassCard className="panel">
+      </Card>
+      <Card className="panel">
         <h2>公式演示</h2>
         <Review
           key={i}
@@ -289,7 +289,7 @@ function Learn({ onPractice }) {
           moves={lesson.algorithm}
           onPractice={onPractice}
         />
-      </GlassCard>
+      </Card>
     </div>
   );
 }
@@ -358,7 +358,7 @@ function Editor({ current, onPractice }) {
   }
   return (
     <div className="work-grid">
-      <GlassCard className="panel">
+      <Card className="panel">
         <h2>录入图案与中心方向</h2>
         <Segments
           aria-label="编辑端点"
@@ -398,8 +398,8 @@ function Editor({ current, onPractice }) {
           {busy && <Button onClick={cancel}>取消计算</Button>}
         </div>
         {error && <p role="alert">{error}</p>}
-      </GlassCard>
-      <GlassCard className="panel">
+      </Card>
+      <Card className="panel">
         <h2>{result ? "解法回放" : "目标预览"}</h2>
         {result ? (
           <Review
@@ -411,7 +411,7 @@ function Editor({ current, onPractice }) {
         ) : (
           <PictureBoard state={b} />
         )}
-      </GlassCard>
+      </Card>
     </div>
   );
 }
@@ -465,7 +465,7 @@ export default function PictureWorkbench({
     return <Editor current={current} onPractice={practice} />;
   return (
     <div className="work-grid">
-      <GlassCard className="panel">
+      <Card className="panel">
         <h2>六面图案</h2>
         <PictureBoard
           state={current}
@@ -475,8 +475,8 @@ export default function PictureWorkbench({
           {pictureEqual(current, pictureSolved()) ? "图案已复原" : "图案练习中"}{" "}
           · 点击任意格顺转所在面。箭头与编号随实体角棱一起转动。
         </p>
-      </GlassCard>
-      <GlassCard className="panel">
+      </Card>
+      <Card className="panel">
         <h2>转动与打乱</h2>
         <div className="inline-controls">
           {faces
@@ -511,7 +511,7 @@ export default function PictureWorkbench({
           <strong>打乱公式</strong>
           <code>{board.sequence.join(" ") || "自由练习"}</code>
         </p>
-      </GlassCard>
+      </Card>
     </div>
   );
 }

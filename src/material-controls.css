@@ -1,0 +1,72 @@
+@import "@material/web/labs/gb/styles/m3.css";
+@import "@material/web/labs/gb/components/button/button.css";
+
+.cube-card {
+  display: block;
+  min-width: 0;
+}
+.cube-card::part(card) {
+  display: inherit;
+  flex-direction: inherit;
+  grid-template-columns: inherit;
+  justify-content: inherit;
+  align-items: inherit;
+  gap: inherit;
+  min-width: 0;
+  overflow: visible;
+  background: transparent;
+  border-radius: inherit;
+}
+
+.card-semantics { display: contents; }
+
+md-gb-button.action { vertical-align: middle; }
+.action.danger {
+  --md-sys-color-primary: var(--md-sys-color-error);
+  --md-sys-color-on-primary: var(--md-sys-color-on-error);
+}
+md-gb-button::part(btn), .material-segment, button.action {
+  font-family: inherit;
+}
+.material-field, .material-select {
+  max-width: 100%;
+  min-width: 0;
+  vertical-align: middle;
+}
+.material-select {
+  --md-outlined-select-text-field-container-shape: 12px;
+  --md-outlined-select-text-field-top-space: 12px;
+  --md-outlined-select-text-field-bottom-space: 12px;
+}
+.material-field {
+  --md-outlined-text-field-container-shape: 12px;
+  --md-outlined-text-field-top-space: 12px;
+  --md-outlined-text-field-bottom-space: 12px;
+}
+.material-segments {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  max-width: 100%;
+}
+.material-segment {
+  --container-shape: 6px;
+  --leading-space: 12px;
+  --trailing-space: 12px;
+  min-width: 0;
+}
+.material-segment:first-child { border-start-start-radius: 22px; border-end-start-radius: 22px; }
+.material-segment:last-child { border-start-end-radius: 22px; border-end-end-radius: 22px; }
+.material-segment[aria-checked=true] {
+  background-color: var(--md-sys-color-primary);
+  color: var(--md-sys-color-on-primary);
+  border-radius: 22px;
+}
+.material-segment:hover, button.action.btn:hover { filter: brightness(.96); }
+.material-segment:focus-visible, button.action.btn:focus-visible {
+  outline: 3px solid var(--md-sys-color-primary);
+  outline-offset: 2px;
+}
+.main-tabs [slot=icon] { display: inline-flex; }
+md-slider { max-width: 100%; }
+md-dialog [slot=actions] { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }

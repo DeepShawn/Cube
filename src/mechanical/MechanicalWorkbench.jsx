@@ -1,5 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {Button,GlassCard,Select,Segments,FACE_COLORS} from '../ui.jsx';
+import {Button,Card,Select,Segments,FACE_COLORS} from '../ui.jsx';
 import {formatTime} from '../records.js';
 import {mechanical,mechanicalInverse,bandLabels,cornerNames,teeth} from './rules.js';
 import './mechanical.css';
@@ -56,12 +56,12 @@ function Playback({p,start,moves,end}) {
 function Learn({p,practice}) {
  const [index,setIndex]=useState('0'),example=p.lessons[Number(index)];
  const initial=mechanicalInverse(example.algorithm).reduce(p.apply,p.solved);
- return <div className="work-grid"><GlassCard className="panel"><h2>机构与复原</h2>
+ return <div className="work-grid"><Card className="panel"><h2>机构与复原</h2>
    <Select aria-label="选择课程" items={p.lessons.map((s,i)=>opt(String(i),(i+1)+' · '+s.title))} value={index} onValueChange={setIndex}/>
    <h3>{example.title}</h3><ol className="puzzle-steps">{example.steps.map(s=><li key={s}>{s}</li>)}</ol>
    <p className="machine-seq">{example.algorithm.join(' ')}</p><Button onClick={()=>practice(initial)}>接手示例</Button>
-   <p><a href={p.url} target="_blank" rel="noreferrer">机构与可达状态资料 ↗</a></p></GlassCard>
-   <GlassCard className="panel"><h2>公式演示</h2><Playback key={index} p={p} start={initial} moves={example.algorithm} end="示例已还原"/></GlassCard></div>;
+   <p><a href={p.url} target="_blank" rel="noreferrer">机构与可达状态资料 ↗</a></p></Card>
+   <Card className="panel"><h2>公式演示</h2><Playback key={index} p={p} start={initial} moves={example.algorithm} end="示例已还原"/></Card></div>;
 }
 function Solver({p,state}) {
  const [a,setA]=useState(state),[b,setB]=useState(p.solved),[side,setSide]=useState('A'),[color,setColor]=useState('U');
@@ -72,7 +72,7 @@ function Solver({p,state}) {
  function calculate(){try{const aErr=p.validate(a),bErr=p.validate(b);if(aErr||bErr)throw Error((aErr?'起点 A：':'目标 B：')+(aErr||bErr));
    setRes({id:++serial.current,start:a,moves:p.solve(a,b)});setError('');
   }catch(e){setRes(null);setError(e.message);}}
- return <div className="work-grid"><GlassCard className="panel"><h2>{p.id==='band222'?'录入六面':'录入八个齿位'}</h2>
+ return <div className="work-grid"><Card className="panel"><h2>{p.id==='band222'?'录入六面':'录入八个齿位'}</h2>
   <Segments options={[opt('A','起点 A'),opt('B','目标 B')]} value={side} onValueChange={setSide}/>
   {p.id==='band222'?<><p className="hint">A 块位于左下棱，白上绿前。起点、目标始终保持相同的参考方向。</p>
     <div className="inline-controls puzzle-palette">{[...'URFDLB'].map(f=><Button key={f} aria-pressed={f===color}
@@ -82,8 +82,8 @@ function Solver({p,state}) {
   <div className="inline-controls"><Button onClick={()=>edit(p.solved)}>填为复原态</Button><Button onClick={()=>edit(state)}>载入练习局面</Button>
    {side==='B'&&<><Button onClick={()=>edit(a)}>复制起点 A</Button><Button onClick={()=>edit(mechanicalInverse(p.lessons[1].algorithm).reduce(p.apply,p.solved))}>载入示例目标</Button></>}
   </div><div className="inline-controls"><Button className="primary" onClick={calculate}>计算 A → B</Button></div>
-  {error&&<p role="alert" className="error">{error}</p>}</GlassCard><GlassCard className="panel"><h2>{res?'解法回放':'局面预览'}</h2>
-  {res?<Playback key={res.id} p={p} start={res.start} moves={res.moves} end="已到达目标 B"/>:<Board p={p} state={before}/>}</GlassCard></div>;
+  {error&&<p role="alert" className="error">{error}</p>}</Card><Card className="panel"><h2>{res?'解法回放':'局面预览'}</h2>
+  {res?<Playback key={res.id} p={p} start={res.start} moves={res.moves} end="已到达目标 B"/>:<Board p={p} state={before}/>}</Card></div>;
 }
 function makeRound(p) {
  const moves=p.scramble();return {moves,state:moves.reduce(p.apply,p.solved),history:[],ranked:true};
@@ -113,13 +113,13 @@ function Bench({id,tab,player,onRecord,onNavigate}) {
  }
  if(tab==='learn')return <Learn p={p} practice={practice}/>;
  if(tab==='solve')return <Solver p={p} state={round.state}/>;
- return <div className="work-grid"><GlassCard className="panel"><div className="section-top"><h2>{p.name}</h2><span className="mono">{formatTime(time)}</span></div>
+ return <div className="work-grid"><Card className="panel"><div className="section-top"><h2>{p.name}</h2><span className="mono">{formatTime(time)}</span></div>
   <Board p={p} state={round.state}/><p role="status">{message||(round.ranked?'首次转动开始计时。':'自由练习')}</p>
-  <p className="hint">{p.id==='band222'?'相同字母是同一实体连块，锁住的转轴会切开相连的角。':'上排为顶层四角，下排为底层四角。大齿轮与小齿轮向相反方向旋转。'}</p></GlassCard>
-  <GlassCard className="panel"><h2>机构操作</h2><p className="hint">{p.id==='band222'?'固定下左连块，使用 U、R；半转算一步。':'A 表示整机啮合。面字母表示沿该轴拉开，转指定半部，再合上。每次点击走一齿，′ 反向。'}</p>
+  <p className="hint">{p.id==='band222'?'相同字母是同一实体连块，锁住的转轴会切开相连的角。':'上排为顶层四角，下排为底层四角。大齿轮与小齿轮向相反方向旋转。'}</p></Card>
+  <Card className="panel"><h2>机构操作</h2><p className="hint">{p.id==='band222'?'固定下左连块，使用 U、R；半转算一步。':'A 表示整机啮合。面字母表示沿该轴拉开，转指定半部，再合上。每次点击走一齿，′ 反向。'}</p>
   <div className="inline-controls">{p.moves.map(m=><Button key={m} disabled={!p.legal(round.state,m)} aria-label={'转动 '+m} onClick={()=>move(m)}>{m}</Button>)}</div>
   <div className="inline-controls"><Button className="primary" onClick={()=>clear(makeRound(p))}>重新打乱</Button><Button onClick={()=>practice(p.solved)}>从复原态练习</Button>
    <Button disabled={!round.history.length} onClick={()=>{const h=round.history.slice(),last=h.pop();clear({...round,state:p.apply(round.state,mechanicalInverse([last])[0]),history:h,ranked:false});}}>撤销</Button></div>
-  <p className="machine-seq">打乱　{round.moves.join(' ')||'标准态'}</p>{!!round.history.length&&<p className="machine-seq">已转　{round.history.join(' ')}</p>}</GlassCard></div>;
+  <p className="machine-seq">打乱　{round.moves.join(' ')||'标准态'}</p>{!!round.history.length&&<p className="machine-seq">已转　{round.history.join(' ')}</p>}</Card></div>;
 }
 export default function MechanicalWorkbench(props){return <Bench key={props.id} {...props}/>;}

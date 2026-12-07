@@ -1,5 +1,5 @@
 import React,{useMemo,useState} from 'react';
-import {Button,Disclosure,GlassCard,Input} from '../ui.jsx';
+import {Button,Disclosure,Card,Input} from '../ui.jsx';
 import Board from './Board.jsx';
 import {notation} from './engine.js';
 import {createReplay} from './replay.js';
@@ -20,7 +20,7 @@ export default function Replay({model,solution,editState,step,setStep,playing,se
   const frame=useMemo(()=>solution?createReplay(model,solution):null,[model,solution]);
   const total=solution?.moves.length??0;
   function jump(index){setPlaying(false);setStep(index);}
-  return <GlassCard className="panel"><h2>步骤回放</h2>
+  return <Card className="panel"><h2>步骤回放</h2>
     <Board model={model} state={frame?frame(step):editState}/>
     {solution&&<>
       <p>{step} / {total} 步 · {step===total?'已到达目标 B':'下一步 '+notation(solution.moves[step])}</p>
@@ -33,5 +33,5 @@ export default function Replay({model,solution,editState,step,setStep,playing,se
       {total>24&&<Jump step={step} total={total} onJump={jump}/>}
       <Disclosure title="完整公式"><Formula moves={solution.moves}/></Disclosure>
     </>}
-  </GlassCard>;
+  </Card>;
 }

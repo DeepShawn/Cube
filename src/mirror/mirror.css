@@ -8,11 +8,11 @@
 }
 .mirror-fields label {
   display: grid;
-  color: #414f49;
+  color: var(--muted);
   font-size: 12px;
   gap: 4px;
 }
-.mirror-fields .lg-input {
+.mirror-fields .material-field {
   width: 100%;
   min-width: 0;
 }
@@ -30,7 +30,4 @@
 }
 .mirror-grid .net-face legend {
   white-space: nowrap;
-}
-.mirror-calibration .lg-input input {
-  width: 100%;
 }
