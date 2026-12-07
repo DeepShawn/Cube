@@ -1,8 +1,11 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { CubeView } from "./CubeView.jsx";
-import { Button } from "./ui.jsx";
+import { Button, Select, GlassCard } from "./ui.jsx";
 import { buildFrames, LESSONS } from "./lessons.js";
 
+import { useMirrorMode, useDimensions } from "./mirror/mode.jsx";
+import { MIRROR_LESSONS } from "./mirror/lessons.js";
+import { HEIGHT_NAMES } from "./mirror/geometry.js";
 const faceNames = {
   U: "上面（白中心）",
   D: "下面（黄中心）",
@@ -12,16 +15,25 @@ const faceNames = {
   L: "左面（橙中心）",
 };
 
-function describeMove(move) {
+function describeMove(move, mirror, values) {
   const amount = move.endsWith("2")
     ? "转半圈"
     : move.endsWith("'")
       ? "逆时针转 90°"
       : "顺时针转 90°";
-  return "正对" + faceNames[move[0]] + "，" + amount;
+  return (
+    "正对" +
+    (mirror
+      ? HEIGHT_NAMES[move[0]] + "面（" + values[move[0]] + " mm 中心）"
+      : faceNames[move[0]]) +
+    "，" +
+    amount
+  );
 }
 
 function LessonPlayer({ drill, onPractice }) {
+  const mirror = useMirrorMode(),
+    values = useDimensions();
   const frames = useMemo(() => buildFrames(drill), [drill]);
   const [step, setStep] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -60,19 +72,19 @@ function LessonPlayer({ drill, onPractice }) {
           : "下一步 " +
             drill.moves[step] +
             " · " +
-            describeMove(drill.moves[step])}
+            describeMove(drill.moves[step], mirror, values)}
       </p>
       <div className="lesson-steps" aria-label="选择演示进度">
-        <button
+        <Button
           type="button"
           className="lesson-move"
           aria-current={step === 0 ? "step" : undefined}
           onClick={() => seek(0)}
         >
           起点
-        </button>
+        </Button>
         {drill.moves.map((move, i) => (
-          <button
+          <Button
             type="button"
             key={i}
             className="lesson-move"
@@ -81,7 +93,7 @@ function LessonPlayer({ drill, onPractice }) {
             onClick={() => seek(i + 1)}
           >
             {move}
-          </button>
+          </Button>
         ))}
       </div>
       <div className="lesson-actions">
@@ -102,14 +114,16 @@ function LessonPlayer({ drill, onPractice }) {
         </Button>
         <label>
           速度{" "}
-          <select
-            value={delay}
-            onChange={(e) => setDelay(Number(e.target.value))}
-          >
-            <option value={1700}>慢速</option>
-            <option value={950}>标准</option>
-            <option value={450}>快速</option>
-          </select>
+          <Select
+            aria-label="演示速度"
+            value={String(delay)}
+            onValueChange={(v) => setDelay(Number(v))}
+            items={[
+              { value: "1700", label: "慢速" },
+              { value: "950", label: "标准" },
+              { value: "450", label: "快速" },
+            ]}
+          />
         </label>
       </div>
       <div className="lesson-actions">
@@ -132,16 +146,15 @@ function LessonCases({ lesson, onPractice }) {
       {lesson.drills.length > 1 && (
         <label className="lesson-case-picker">
           选择练习局面
-          <select
-            value={caseIndex}
-            onChange={(event) => chooseCase(Number(event.target.value))}
-          >
-            {lesson.drills.map((drill, i) => (
-              <option key={drill.title} value={i}>
-                {drill.title}
-              </option>
-            ))}
-          </select>
+          <Select
+            aria-label="选择练习局面"
+            value={String(caseIndex)}
+            onValueChange={(v) => chooseCase(Number(v))}
+            items={lesson.drills.map((drill, i) => ({
+              value: String(i),
+              label: drill.title,
+            }))}
+          />
         </label>
       )}
       <LessonPlayer
@@ -155,28 +168,48 @@ function LessonCases({ lesson, onPractice }) {
 
 export default function Lessons({ onPractice }) {
   const [index, setIndex] = useState(0);
-  const lesson = LESSONS[index];
+  const mirror = useMirrorMode(),
+    values = useDimensions();
+  const lessons = mirror ? MIRROR_LESSONS : LESSONS;
+  const lesson = lessons[index];
+  const [showNotation, setShowNotation] = useState(false);
   return (
-    <section className="lessons" aria-label="三阶魔方入门教程">
-      <h2>三阶七步入门</h2>
+    <section
+      className="lessons"
+      aria-label={mirror ? "镜面魔方按形教学" : "三阶魔方入门教程"}
+    >
+      <h2>{mirror ? "镜面魔方 · 按形七步还原" : "三阶七步入门"}</h2>
       <p>
-        演示开始时白面朝上、绿面朝前、红面朝右。七段主线首尾相接；遇到不同局面时，可在对应课程里切换案例。
+        {mirror
+          ? "U 中心 " +
+            values.U +
+            " mm 朝上，F 中心 " +
+            values.F +
+            " mm 朝前。银面之间的厚度差就是识别块位的依据；依次练习七个阶段，逐步消除台阶。"
+          : "演示开始时白面朝上、绿面朝前、红面朝右。七段主线首尾相接；遇到不同局面时，可在对应课程里切换案例。"}
       </p>
       <div className="lesson-layout">
-        <nav className="lesson-nav" aria-label="选择教程章节">
-          {LESSONS.map((item, i) => (
-            <button
+        <GlassCard
+          role="navigation"
+          className="lesson-nav"
+          aria-label="选择教程章节"
+        >
+          {lessons.map((item, i) => (
+            <Button
               type="button"
               key={item.title}
               className="lesson-tab"
               aria-current={i === index ? "step" : undefined}
               onClick={() => setIndex(i)}
             >
-              <span>{String(i + 1).padStart(2, "0")}</span> {item.title}
-            </button>
+              <span className="lesson-number">
+                {String(i + 1).padStart(2, "0")}
+              </span>{" "}
+              {item.title}
+            </Button>
           ))}
-        </nav>
-        <article className="lesson-content">
+        </GlassCard>
+        <GlassCard role="article" className="lesson-content">
           <h3>
             第 {index + 1} 课 · {lesson.title}
           </h3>
@@ -190,23 +223,30 @@ export default function Lessons({ onPractice }) {
             <dd>{lesson.next}</dd>
           </dl>
           <p className="lesson-alg">{lesson.formula}</p>
-          <details className="lesson-notation">
-            <summary>怎么看公式？</summary>
-            <p>
-              U 上、D 下、F 前、B 后、R 右、L
-              左。正对要转的那一面看，单个字母表示顺时针 90°，带 ′ 表示逆时针
-              90°，带 2 表示转
-              180°。按从左到右的顺序做。持方指整颗魔方在手里的朝向；转 U
-              只转顶层。
-            </p>
-          </details>
+          <div className="lesson-notation">
+            <Button
+              aria-expanded={showNotation}
+              onClick={() => setShowNotation(!showNotation)}
+            >
+              怎么看公式？
+            </Button>
+            {showNotation && (
+              <p>
+                U 上、D 下、F 前、B 后、R 右、L
+                左。正对要转的那一面看，单个字母表示顺时针 90°，带 ′ 表示逆时针
+                90°，带 2 表示转
+                180°。按从左到右的顺序做。持方指整颗魔方在手里的朝向；转 U
+                只转顶层。
+              </p>
+            )}
+          </div>
           <LessonCases key={index} lesson={lesson} onPractice={onPractice} />
-          {index < LESSONS.length - 1 && (
+          {index < lessons.length - 1 && (
             <Button onClick={() => setIndex(index + 1)}>
-              下一课 · {LESSONS[index + 1].title}
+              下一课 · {lessons[index + 1].title}
             </Button>
           )}
-        </article>
+        </GlassCard>
       </div>
     </section>
   );

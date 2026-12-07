@@ -1,0 +1,13 @@
+.machine-band-net {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-areas:". U . ." "L F R B" ". D . .";gap:5px;max-width:390px;margin:1rem auto;text-align:center}
+.machine-band-net small,.machine-dial small {display:block;font-size:.74rem;color:var(--muted,#445e63)}
+.machine-band-face {display:grid;grid-template-columns:1fr 1fr;gap:2px}
+.machine-band-face .mechanical-tile {display:grid;place-items:center;min-width:0!important;min-height:0!important;padding:0!important;height:auto!important;width:100%;aspect-ratio:1;border:1px solid #38535d66!important;border-radius:5px!important;color:#122e35!important;font-family:ui-monospace,monospace;font-weight:700}
+.machine-gear-net {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;max-width:460px;margin:1.15rem auto;text-align:center}
+.machine-dial {display:flex;flex-direction:column;align-items:center;justify-content:end;min-width:0;background:#a6c1b318;border:1px solid #6d8b792b;border-radius:8px;padding:5px 1px}
+.machine-gear {display:block;width:100%;max-width:74px;height:clamp(38px,8vw,68px)}
+.machine-gear.gear-5 {width:85%}
+.machine-gear g {transition:transform .17s ease-out}
+.machine-dial b {font-family:ui-monospace,monospace;font-size:.8rem}
+.machine-dial select {max-width:100%;min-width:0}
+.machine-dial .liquid-select {width:100%;min-width:0}
+.machine-seq {font-family:ui-monospace,monospace;font-size:.88rem;line-height:1.8;overflow-wrap:anywhere;margin:.8rem 0}

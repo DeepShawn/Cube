@@ -1,0 +1,607 @@
+[
+ [
+  "Pyraminx",
+  "pyraminx.htm",
+  "Tetrahedral"
+ ],
+ [
+  "Tetraminx",
+  "pyraminx.htm",
+  "Tetrahedral"
+ ],
+ [
+  "Meier-Halpern Pyramid",
+  "pyraminx.htm",
+  "Tetrahedral"
+ ],
+ [
+  "Jing Pyraminx",
+  "pyraminx.htm",
+  "Tetrahedral"
+ ],
+ [
+  "Pyraminx Duo",
+  "pyraduo.htm",
+  "Tetrahedral"
+ ],
+ [
+  "(2)",
+  "pyraduo.htm",
+  "Tetrahedral"
+ ],
+ [
+  "2×2×2 Rubik's Pocket Cube",
+  "cube2.htm",
+  "Cubical"
+ ],
+ [
+  "3×3×3 Rubik's Cube",
+  "cube3.htm",
+  "Cubical"
+ ],
+ [
+  "4×4×4 Rubik's Revenge",
+  "cube4.htm",
+  "Cubical"
+ ],
+ [
+  "5×5×5 Professor's Cube",
+  "cube5.htm",
+  "Cubical"
+ ],
+ [
+  "6×6×6 V-cube",
+  "cube6.htm",
+  "Cubical"
+ ],
+ [
+  "7×7×7 V-cube",
+  "cube7.htm",
+  "Cubical"
+ ],
+ [
+  "Crazy 4×4×4 Cube I",
+  "crazy444.htm",
+  "Cubical"
+ ],
+ [
+  "II",
+  "crazy444.htm",
+  "Cubical"
+ ],
+ [
+  "III",
+  "crazy444.htm",
+  "Cubical"
+ ],
+ [
+  "Barrel / Octagon",
+  "barrel.htm",
+  "Cubical"
+ ],
+ [
+  "Diamond Style Puzzler",
+  "diamstyl.htm",
+  "Cubical"
+ ],
+ [
+  "Void Cube",
+  "cubevari.htm",
+  "Cubical"
+ ],
+ [
+  "Shephard's Cube",
+  "cubevari.htm",
+  "Cubical"
+ ],
+ [
+  "Egg Cube",
+  "cubevari.htm",
+  "Cubical"
+ ],
+ [
+  "Flat Diamond Cube",
+  "cubevari.htm",
+  "Cubical"
+ ],
+ [
+  "Heart Cube",
+  "cubevari.htm",
+  "Cubical"
+ ],
+ [
+  "Oval Cube",
+  "cubevari.htm",
+  "Cubical"
+ ],
+ [
+  "Mastermorphix 1",
+  "cubevari.htm",
+  "Cubical"
+ ],
+ [
+  "2",
+  "cubevari.htm",
+  "Cubical"
+ ],
+ [
+  "3",
+  "cubevari.htm",
+  "Cubical"
+ ],
+ [
+  "Rhombic Dodecahedron Cube",
+  "cubevari.htm",
+  "Cubical"
+ ],
+ [
+  "Nine Colour Cube",
+  "cubevari.htm",
+  "Cubical"
+ ],
+ [
+  "Labyrinth Cube",
+  "cubevari.htm",
+  "Cubical"
+ ],
+ [
+  "Gear Shift",
+  "gearshift.htm",
+  "Geared"
+ ],
+ [
+  "Gear Cube",
+  "gearcube.htm",
+  "Cubical"
+ ],
+ [
+  "Gear Mastermorphix",
+  "gearcube.htm",
+  "Cubical"
+ ],
+ [
+  "Gear Octahedron",
+  "gearocta.htm",
+  "Cubical"
+ ],
+ [
+  "Marusenko Sphere 1",
+  "marusenko.htm",
+  "Cubical"
+ ],
+ [
+  "2",
+  "marusenko.htm",
+  "Cubical"
+ ],
+ [
+  "Octahedron",
+  "octahed.htm",
+  "Cubical"
+ ],
+ [
+  "Christoph's Jewel",
+  "octahed.htm",
+  "Cubical"
+ ],
+ [
+  "Trajber's Octahedron",
+  "octahed.htm",
+  "Cubical"
+ ],
+ [
+  "Pyramorphix",
+  "pyramorf.htm",
+  "Cubical"
+ ],
+ [
+  "Stern",
+  "pyramorf.htm",
+  "Cubical"
+ ],
+ [
+  "Quarter Turn Cube",
+  "quarter.htm",
+  "Cubical"
+ ],
+ [
+  "Constrained Cube 90°",
+  "quarter.htm",
+  "Cubical"
+ ],
+ [
+  "Beachball",
+  "beachbll.htm",
+  "Octahedral"
+ ],
+ [
+  "Diamond",
+  "diamond.htm",
+  "Octahedral"
+ ],
+ [
+  "Dino Cube",
+  "dinocube.htm",
+  "Octahedral"
+ ],
+ [
+  "Rainbow Cube",
+  "dinocube.htm",
+  "Octahedral"
+ ],
+ [
+  "Brain Twist",
+  "dinocube.htm",
+  "Octahedral"
+ ],
+ [
+  "Jackpot / Platypus",
+  "dinocube.htm",
+  "Octahedral"
+ ],
+ [
+  "Dino Star",
+  "dinocube.htm",
+  "Octahedral"
+ ],
+ [
+  "Dinomorphix",
+  "dinocube.htm",
+  "Octahedral"
+ ],
+ [
+  "Twistball",
+  "dinocube.htm",
+  "Octahedral"
+ ],
+ [
+  "Face-turning Octahedron",
+  "octaface.htm",
+  "Octahedral"
+ ],
+ [
+  "Master Skewb",
+  "mastskewb.htm",
+  "Octahedral"
+ ],
+ [
+  "Rex Cube",
+  "mastskewb.htm",
+  "Octahedral"
+ ],
+ [
+  "Skewb",
+  "skewb.htm",
+  "Octahedral"
+ ],
+ [
+  "Ultimate Skewb",
+  "ultimate.htm",
+  "Octahedral"
+ ],
+ [
+  "Helicopter Cube",
+  "helicopter.htm",
+  "Rhombic Dodecahedral"
+ ],
+ [
+  "Curvy Copter",
+  "helicopter.htm",
+  "Rhombic Dodecahedral"
+ ],
+ [
+  "Alexander's Star",
+  "alexandr.htm",
+  "Dodecahedral"
+ ],
+ [
+  "Dogic",
+  "dogic.htm",
+  "Dodecahedral"
+ ],
+ [
+  "Impossiball",
+  "impossi.htm",
+  "Dodecahedral"
+ ],
+ [
+  "Thomasball",
+  "impossi.htm",
+  "Dodecahedral"
+ ],
+ [
+  "Flowerminx",
+  "impossi.htm",
+  "Dodecahedral"
+ ],
+ [
+  "Megaminx",
+  "megaminx.htm",
+  "Dodecahedral"
+ ],
+ [
+  "Ball-B",
+  "megaminx.htm",
+  "Dodecahedral"
+ ],
+ [
+  "Holey Megaminx",
+  "megaminx.htm",
+  "Dodecahedral"
+ ],
+ [
+  "Pyraminx Crystal",
+  "pyracrys.htm",
+  "Dodecahedral"
+ ],
+ [
+  "1×2×5 Gari Garikun Puzzle",
+  "cube125.htm",
+  "Dihedral"
+ ],
+ [
+  "2×2×3, Tower Cube",
+  "cube223.htm",
+  "Dihedral"
+ ],
+ [
+  "3×3×1, Floppy Cube",
+  "floppy.htm",
+  "Dihedral"
+ ],
+ [
+  "3×3×1, Super Floppy Cube",
+  "floppy2.htm",
+  "Dihedral"
+ ],
+ [
+  "Imitation",
+  "floppy2.htm",
+  "Dihedral"
+ ],
+ [
+  "3×3×2, Rubik's Domino",
+  "domino.htm",
+  "Dihedral"
+ ],
+ [
+  "Picture Domino",
+  "domino.htm",
+  "Dihedral"
+ ],
+ [
+  "Crazy 2×3×3",
+  "crazy233.htm",
+  "Dihedral"
+ ],
+ [
+  "2×3×4",
+  "cube234.htm",
+  "Dihedral"
+ ],
+ [
+  "3×3×4",
+  "cube334.htm",
+  "Dihedral"
+ ],
+ [
+  "3×4×5",
+  "cube345.htm",
+  "Dihedral"
+ ],
+ [
+  "4×4×5",
+  "cube445.htm",
+  "Dihedral"
+ ],
+ [
+  "4×4×6",
+  "cube446.htm",
+  "Dihedral"
+ ],
+ [
+  "Two-Colour 4×4×6",
+  "cube446.htm",
+  "Dihedral"
+ ],
+ [
+  "Brain ball",
+  "brain.htm",
+  "Dihedral"
+ ],
+ [
+  "Gear Cube Extreme",
+  "gearcube2.htm",
+  "Dihedral"
+ ],
+ [
+  "Gerdig Ufo",
+  "gerdig.htm",
+  "Dihedral"
+ ],
+ [
+  "Kép Korong",
+  "kepkorong.htm",
+  "Dihedral"
+ ],
+ [
+  "Rubik's Cheese",
+  "kepkorong.htm",
+  "Dihedral"
+ ],
+ [
+  "Masterball",
+  "master.htm",
+  "Dihedral"
+ ],
+ [
+  "Logi-Vip",
+  "master.htm",
+  "Dihedral"
+ ],
+ [
+  "Morph head",
+  "morph.htm",
+  "Dihedral"
+ ],
+ [
+  "Pentahedron",
+  "pentahed.htm",
+  "Dihedral"
+ ],
+ [
+  "(Hockey) Puck",
+  "puck.htm",
+  "Dihedral"
+ ],
+ [
+  "Roundy 3",
+  "roundy.htm",
+  "Dihedral"
+ ],
+ [
+  "Roundy 4",
+  "roundy.htm",
+  "Dihedral"
+ ],
+ [
+  "Saturn",
+  "saturn.htm",
+  "Dihedral"
+ ],
+ [
+  "Smart Alex",
+  "alex.htm",
+  "Dihedral"
+ ],
+ [
+  "Square 2",
+  "square2.htm",
+  "Dihedral"
+ ],
+ [
+  "Tricky Disky",
+  "tricky.htm",
+  "Dihedral"
+ ],
+ [
+  "Triple Disky",
+  "tricky.htm",
+  "Dihedral"
+ ],
+ [
+  "Ufo/Varia-Disk",
+  "tricky.htm",
+  "Dihedral"
+ ],
+ [
+  "Rubik's Ufo",
+  "rubufo.htm",
+  "Dihedral"
+ ],
+ [
+  "Square-1 Star",
+  "rubufo.htm",
+  "Dihedral"
+ ],
+ [
+  "Combo Puzzle",
+  "combo.htm",
+  "Toroidal"
+ ],
+ [
+  "Octo Puzzle",
+  "octo.htm",
+  "Toroidal"
+ ],
+ [
+  "Ufo",
+  "ufo.htm",
+  "Toroidal"
+ ],
+ [
+  "King Ring",
+  "ufo.htm",
+  "Toroidal"
+ ],
+ [
+  "Ai Cube",
+  "aicube.htm",
+  "Bandaged"
+ ],
+ [
+  "Bandaged 2×2×2",
+  "band222.htm",
+  "Bandaged"
+ ],
+ [
+  "Bandaged Pyraminx",
+  "bandpyra.htm",
+  "Bandaged"
+ ],
+ [
+  "Bicube (Bandaged Cube)",
+  "bandage.htm",
+  "Bandaged"
+ ],
+ [
+  "Battle Gear Mask",
+  "battlegear.htm",
+  "Bandaged"
+ ],
+ [
+  "Spy",
+  "battlegear.htm",
+  "Bandaged"
+ ],
+ [
+  "Latch Cube",
+  "latchcube.htm",
+  "Bandaged"
+ ],
+ [
+  "Nautilus",
+  "nautilus.htm",
+  "Bandaged"
+ ],
+ [
+  "Planets",
+  "planets.htm",
+  "Bandaged"
+ ],
+ [
+  "Rotascope",
+  "rotascope.htm",
+  "Bandaged"
+ ],
+ [
+  "Slide Rule Duel",
+  "sliderule.htm",
+  "Bandaged"
+ ],
+ [
+  "Square 1 / Cube 21",
+  "square1.htm",
+  "Bandaged"
+ ],
+ [
+  "Trio",
+  "trio.htm",
+  "Bandaged"
+ ],
+ [
+  "Rubik’s Clock",
+  "clock.htm",
+  "Clock"
+ ],
+ [
+  "Square-1",
+  "square1.htm",
+  "Dihedral"
+ ],
+ [
+  "Mirror Blocks",
+  "rubikvar.htm",
+  "Cubical"
+ ]
+]

@@ -1,0 +1,61 @@
+import generated from './registry.json';
+import referenceList from './references.json';
+import { featured } from './definitions.js';
+export const models=[...featured,
+  {id:'band222',name:'双联块捆绑二阶',en:'Bandaged 2×2×2',family:'捆绑'},
+  {id:'gearshift',name:'变速齿轮魔方',en:'Gear Shift',family:'齿轮'},
+  {id:'mirror',name:'三阶镜面魔方',en:'Mirror Blocks / Bump Cube',family:'形改'},
+  {id:'clock',name:'魔表',en:"Rubik's Clock",family:'拨盘'},
+  {id:'sq1',name:'Square-1',en:'Square-1 / Cube 21',family:'切割变形'},
+  ...generated];
+export const byId=new Map(models.map(m=>[m.id,m]));
+export const normalizeName=s=>s.normalize('NFKD').toLowerCase().replace(/[×✕]/g,'x').replace(/[^\p{L}\p{N}]/gu,'');
+// These source headings describe the same mechanism and sticker layout.
+// Exact headings keep named modifications such as Crazy 4×4 and Gear Cube
+// Extreme separate from the standard cube and from Meffert's Gear Shift.
+const namedAliases={
+  '222': ["2×2×2 Rubik's Pocket Cube","Rubik's Pocket Cube","Pocket Cube","二阶"],
+  '333': ["3×3×3 Rubik's Cube","Rubik's Cube","三阶"],
+  'pg-4x4x4': ["4×4×4 Rubik's Revenge","Rubik's Revenge","四阶"],
+  'pg-5x5x5': ["5×5×5 Professor's Cube","Professor's Cube","五阶"],
+  'pg-6x6x6': ['6×6×6 V-cube','V-Cube 6','六阶'],
+  'pg-7x7x7': ['7×7×7 V-cube','V-Cube 7','七阶'],
+  'pg-cuboid-2x2x3':['2×2×3, Tower Cube','Tower Cube'],
+  'pg-cuboid-2x3x3':["3×3×2, Rubik's Domino","Rubik's Domino"],
+  'pg-fto':['Face-turning Octahedron','Face Turning Octahedron'],
+  'pg-dino':['Dino Cube'], 'pg-helicopter':['Helicopter Cube'],
+  'band222':['Bandaged 2×2×2','双联块二阶','捆绑二阶'],
+  'gearshift':['Gear Shift',"Meffert's Gear Shift",'变速齿轮'],
+  'clock':["Rubik's Clock"],'sq1':['Square 1 / Cube 21','Square-1','Cube 21'],
+  'mirror':['Mirror Blocks','Bump Cube'],'pg-mastermorphix':['Mastermorphix'],
+};
+const lookup=new Map();
+for(const m of models)for(const name of [m.name,m.en,...(namedAliases[m.id]||[])])lookup.set(normalizeName(name),m.id);
+export const references=referenceList.map(([name,path,family])=>{
+  const exact=lookup.get(normalizeName(name));
+  const rect=name.match(/^(\d+)×(\d+)×(\d+)$/);
+  const cuboid=rect?'pg-cuboid-'+rect.slice(1).map(Number).sort((a,b)=>a-b).join('x'):undefined;
+  const id=exact || (cuboid&&byId.has(cuboid)?cuboid:undefined);
+  return {name,family,source:'https://www.jaapsch.net/puzzles/'+path,id};
+});
+const searchIndex=new Map(models.map(m=>[m.id,[m.name,m.en,...(namedAliases[m.id]||[]),
+  ...references.filter(r=>r.id===m.id).map(r=>r.name)].map(normalizeName)]));
+export function matchesModel(model,query){
+  const word=normalizeName(query);
+  return !word||searchIndex.get(model.id).some(name=>name.includes(word));
+}
+const cache=new Map();
+export function loadModel(id){
+  if(!byId.has(id)||!id.startsWith('pg-'))return Promise.reject(Error('未知型号'));
+  if(!cache.has(id))cache.set(id,(async()=>{
+    const embedded=document.getElementById('cube-model-'+id);
+    if(embedded){
+      const data=Uint8Array.from(atob(embedded.textContent),c=>c.charCodeAt(0));
+      const bytes=new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip'));
+      return new Response(bytes).json();
+    }
+    const res=await fetch(import.meta.env.BASE_URL+'models/'+id+'.json');
+    if(!res.ok)throw Error('下载型号失败，请重试。');return res.json();
+  })().catch(e=>{cache.delete(id);throw e;}));
+  return cache.get(id);
+}

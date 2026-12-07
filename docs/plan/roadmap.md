@@ -55,24 +55,20 @@ Web 使用设备本地数据库保存成绩、练习记录与设置。原生端�
 
 ## 五、四端工程设计
 
-共享层负责型号定义、状态表示、合法动作、求解、课程、公式记号、回放测试样例与数据格式。推荐以 Rust 写可跨端的规则与求解内核，Web 通过 WebAssembly 在 Worker 中计算，原生端调用编进本地应用的库。若首版采用既有求解器，先用相同样例验证输出，替换或移植实现时继续沿用。四端各自实现界面、输入和绘制。
+Web 与原生客户端共享版本化的型号定义、求解规则、回放和课程数据。Web 在独立 Worker 内计算，原生客户端把规则与表编进应用资源，通过后台线程上的 Qt V4 引擎计算。Android、iOS、Windows 均用 C++、Qt Widgets 和 QPainter 绘制界面，不使用 WebView。
 
-| 平台 | 建议实现 | 离线交付与验收 |
+| 平台 | 当前工程实现 | 离线交付与验证 |
 | --- | --- | --- |
-| Web | React 19、TypeScript、Vite、Tailwind CSS 4；直接导入 DeepShawn/liquid-glass，交互模型用 WebGL，展开图保留独立操作入口 | GitHub Pages 静态部署。首次联网加载并完成缓存后可断网重开；清楚显示该型号的离线资源状态 |
-| 原生 Android | Kotlin、Jetpack Compose、原生图形表面；通过 JNI 调用共享内核 | 安装包内置已交付型号的课程、模型、求解表与公式。飞行模式首次启动，完成一次教学、还原和计时 |
-| 原生 iOS | Swift、SwiftUI、Metal；通过本地库调用同一内核 | 用原生构建在设备或模拟器上安装，断网首启并完成相同样例，区分模拟器与真机记录 |
-| 原生 Windows | C#、WinUI 3、Direct3D 或本机绘制；通过本地 DLL 调用内核 | 安装后断网首启，以鼠标和键盘完成教程、目标转换、计时和成绩重开 |
+| Web | React 19、Vite、Tailwind CSS 4；操作按钮直接使用 DeepShawn/liquid-glass，其他通用控件使用 DeepShawn/LiquidUI | Pages 项目站按站点缓存资源；Cube.html 自带模型和求解器，可首次断网打开 |
+| 原生 Android | Qt 6 Android ARM64 构建，原生触摸与绘制 | APK 内置规则、课程和型号，另构建 x86_64 模拟器版本验证飞行模式启动 |
+| 原生 iOS | Qt 6 iOS，Xcode 构建设备与模拟器应用 | 模拟器安装启动；设备 IPA 的真机分发需要 Apple 签名 |
+| 原生 Windows | Qt 6 Widgets，MSVC x64，本机鼠标与键盘 | 可解压的应用与所需 DLL，构建后直接运行原生自检 |
 
-Android、iOS、Windows 的导航、模型绘制、点色器、公式回放、计时和榜单全部原生实现。禁止用 Android WebView、WKWebView、WebView2、Electron、Tauri 或远程网页承担产品界面。已交付型号的原生能力不依赖首次联网下载、在线求解 API 或打开 Pages。每个原生版本公布内置清单及包体大小；应用更新可以增加新型号。
+### 界面组件
 
-### Web 怎样直接引用 liquid-glass
+Web 将两个上游仓库锁定为子模块，GlassButton 从 liquid-glass 导入；导航、玻璃卡片、分段控件、输入、选择与开关从 LiquidUI 导入。模型表面的贴纸使用准确面色，镜面块形状、表盘、扇片与齿轮按各自机构绘制。三个原生版本直接使用 LiquidUI 的 C++ 光栅绘制接口，动作按钮在本机实现 liquid-glass 的按压反馈。
 
-把 `DeepShawn/liquid-glass` 设为带提交锁定的 Git 源依赖，构建时从该仓库的 `src/components/liquid-glass/` 直接导入原组件，并把所需依赖打进 Cube。首个核对基线为 `6dedc5d0e7f54b04740bf250d82dab23f9f0a72e`。该仓库根包是私有文档站工程，组件入口有实际源码导出。建议使用 Git 子模块或按锁定提交检出的构建依赖，并配置 React 19、Tailwind CSS 4 与源码扫描路径；按钮和标签所用 UI SDK 依赖随锁文件固定。保留上游许可，升级时列出新旧提交并复测。
-
-- `GlassTabs` 切换教学、练习与求解；`GlassButton` 控制播放、单步和求解；`GlassCard` 承载教程与成绩。
-- 贴纸及点色板使用不透明实色，并提供文字、字母或符号辅助识别。视角、动画和玻璃材质均不能改变输入数据。
-- 在 Android Chrome、桌面浏览器以及 Safari/WebKit 验证触控、键盘焦点、降低动态效果与图形能力不足时的操作入口。
+[查看本版可交互型号、求解覆盖和审查入口](../../README.md)
 
 ## 六、合并、上线与交给 DeepShawn 审查
 

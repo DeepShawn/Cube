@@ -6,6 +6,8 @@ import { writePortable } from './portable.mjs';
 const dist = 'dist';
 const notices = [];
 for (const [label, path] of [
+  ['cubing.js 0.66.1 · puzzle geometry and search data · https://github.com/cubing/cubing.js', 'notices/cubing-MPL-2.0.txt'],
+  ['DeepShawn/LiquidUI', 'vendor/liquid-ui/LICENSE'],
   ['DeepShawn/liquid-glass', 'vendor/liquid-glass/LICENSE'],
   ...['cubejs', 'react', 'react-dom', 'scheduler', 'tailwindcss', '@ui-sdk/core', '@ui-sdk/react']
     .map(name => [name, 'node_modules/' + name + '/LICENSE']),
@@ -20,7 +22,7 @@ async function listFiles(relative = '') {
   for (const entry of await readdir(join(dist, relative), {withFileTypes: true})) {
     const path = posix.join(relative, entry.name);
     if (entry.isDirectory()) files.push(...await listFiles(path));
-    else if (entry.isFile() && path !== 'sw.js') files.push(path);
+    else if (entry.isFile() && path !== 'sw.js' && !entry.name.startsWith('.')) files.push(path);
   }
   return files.sort();
 }
@@ -66,4 +68,4 @@ self.addEventListener('fetch', event => {
 `;
 await writeFile(join(dist, 'sw.js'), worker);
 await writePortable(dist, files, notice);
-console.log('Offline release ' + release + ' · ' + files.length + ' cached files · portable/Cube-W1.html');
+console.log('Offline release ' + release + ' · ' + files.length + ' cached files · portable/Cube.html');
