@@ -4,6 +4,9 @@ import {MIRROR_LESSONS} from '../src/mirror/lessons.js'
 import {calibrationError} from '../src/mirror/geometry.js'
 import {picture} from './picture.js'
 import {mechanics} from './mechanical.js'
+import {mechanicalInverse} from '../src/mechanical/rules.js'
+import {inverseClock} from '../src/special/rules.js'
+import {inverseSquare} from '../src/special/square-rules.js'
 import {buildCatalogCourses} from '../src/catalog/courses.js'
 import {special} from './special.js'
 import { SOLVED, FACES, applyMove, scramble, validate, invert, applyMoves } from '../src/cube.js'
@@ -84,6 +87,16 @@ export function seedTables(json) {
 }
 export function invoke(op,id,...args) {
   if(op==='catalog') return ids.map(id=>({id,name:names[id]})).concat(catalog.map(({id,name})=>({id,name})))
+  if(op==='unturn'){
+    const [state,m]=args
+    let reverse
+    if(id.startsWith('pg-')){const [face,power]=parse(m);reverse=token([face,-power])}
+    else if(id==='clock')reverse=inverseClock([m])[0]
+    else if(id==='sq1')reverse=inverseSquare([m])[0]
+    else if(id==='gearshift'||id==='band222')reverse=mechanicalInverse([m])[0]
+    else reverse=reverseMoves([m],id)[0]
+    return invoke('turn',id,state,reverse)
+  }
   if(id==='mirror'){
     if(op==='lessons')return courses(id)
     if(op==='calibrate')return calibrationError(JSON.parse(args[0]))||''

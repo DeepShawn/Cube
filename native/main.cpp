@@ -1,6 +1,7 @@
 #include <QApplication>
 #include <QAbstractItemView>
 #include <QCheckBox>
+#include <QClipboard>
 #include <QComboBox>
 #include <QDateTime>
 #include <QEasingCurve>
@@ -76,18 +77,24 @@ QVBoxLayout* tab(QTabWidget* tabs,const QString &name){
 class Replay final : public QWidget {
     Rules &rules;
     QString id;
-    QStringList frames,moves;
+    QStringList moves;
+    QString first,current,last;
     int at=0;
     Board *board;
     QLabel *status;
     QPushButton *back,*forward,*play;
     QTimer timer;
     void refresh(){
-        board->showState(frames.value(at));
+        board->showState(current);
         status->setText(QString("第 %1 / %2 步　%3").arg(at).arg(moves.size()).arg(at<moves.size()?"下一步 "+moves[at]:"已到末步"));
         back->setEnabled(at>0); forward->setEnabled(at<moves.size());
         if(at>=moves.size())timer.stop();
         play->setText(timer.isActive()?"暂停":at==moves.size()?"重播":"播放");
+    }
+    void step(int direction){
+        if(direction>0 && at<moves.size()){current=rules.call("turn",id,{current,moves[at]}).toString();++at;}
+        else if(direction<0 && at>0){--at;current=rules.call("unturn",id,{current,moves[at]}).toString();}
+        refresh();
     }
 public:
     std::function<void(QString)> practice;
@@ -95,18 +102,21 @@ public:
         auto *box=new QVBoxLayout(this);box->setContentsMargins(0,0,0,0);
         board=new Board([this](const QString &s){return rules.call("tiles","picture",{s}).toList();});box->addWidget(board);status=label("");box->addWidget(status);
         auto *buttons=line(box);
-        back=button(buttons,"上一步",[this]{timer.stop();if(at>0)--at;refresh();});
-        play=button(buttons,"播放",[this]{if(timer.isActive())timer.stop();else if(!moves.isEmpty()){if(at==moves.size())at=0;timer.start();}refresh();});
-        forward=button(buttons,"下一步",[this]{timer.stop();if(at<moves.size())++at;refresh();});
+        back=button(buttons,"上一步",[this]{timer.stop();step(-1);});
+        play=button(buttons,"播放",[this]{if(timer.isActive())timer.stop();else if(!moves.isEmpty()){if(at==moves.size()){at=0;current=first;}timer.start();}refresh();});
+        forward=button(buttons,"下一步",[this]{timer.stop();step(1);});
         auto *extras=line(box);auto *speed=new QComboBox;speed->addItems({"慢速","标准","快速"});speed->setCurrentIndex(1);extras->addWidget(speed);
-        button(extras,"从此步跟练",[this]{timer.stop();if(!frames.isEmpty()&&practice)practice(frames[at]);});
+        button(extras,"从此步跟练",[this]{timer.stop();if(!current.isEmpty()&&practice)practice(current);});
+        auto *jump=line(box);
+        button(jump,"首步",[this]{timer.stop();at=0;current=first;refresh();});
+        button(jump,"末步",[this]{timer.stop();at=moves.size();current=last;refresh();});
+        button(jump,"复制公式",[this]{QApplication::clipboard()->setText(moves.join(' '));});
         timer.setInterval(850);
         connect(speed,&QComboBox::currentIndexChanged,this,[this](int i){timer.setInterval(i==0?1500:i==1?850:400);});
-        connect(&timer,&QTimer::timeout,this,[this]{if(at<moves.size())++at;refresh();});
+        connect(&timer,&QTimer::timeout,this,[this]{step(1);});
     }
-    void reset(const QString &puzzle,const QVariantMap& def,const QString &state,const QStringList& seq){
-        timer.stop();id=puzzle;at=0;moves=seq;frames={state};
-        for(const QString& m:moves) frames.append(rules.call("turn",id,{frames.last(),m}).toString());
+    void reset(const QString &puzzle,const QVariantMap& def,const QString &state,const QStringList& seq,const QString& goal){
+        timer.stop();id=puzzle;at=0;moves=seq;first=current=state;last=goal;
         board->configure(id,def);refresh();
     }
     void stop(){timer.stop();refresh();}
@@ -199,7 +209,7 @@ class Window final : public QWidget {
     void showCourse(int i){
         if(i<0||i>=lessons.size())return;
         auto c=lessons[i].toMap();caseText->setText(c["text"].toString()+"\n\n"+Rules::strings(c["moves"]).join(' '));
-        lessonReplay->reset(id,def,c["start"].toString(),Rules::strings(c["moves"]));
+        lessonReplay->reset(id,def,c["start"].toString(),Rules::strings(c["moves"]),c["target"].toString());
     }
     void drawEdit(){editBoard->showState(targetChoice->currentIndex()==1?b:a);}
     void edited(){if(cancellation)cancellation->cancel();++revision;drawEdit();answer->hide();solveMessage->setText("填好起点与目标，点击计算。");}
@@ -358,7 +368,7 @@ class Window final : public QWidget {
         worker=new QFutureWatcher<Result>(this);connect(worker,&QFutureWatcher<Result>::finished,this,[this]{
             if(worker->property("revision").toInt()!=revision)return;
             const auto result=worker->result();if(!result.error.isEmpty()){solveMessage->setText(result.error);return;}
-            solveMessage->setText(result.moves.isEmpty()?"两局面相同，0 步。":result.moves.join(' '));answer->reset(id,def,a,result.moves);answer->show();
+            solveMessage->setText(result.moves.isEmpty()?"两局面相同，0 步。":result.moves.size()<=70?result.moves.join(' '):QString("共 %1 步。%2 … 可逐步回放，或复制完整公式。").arg(result.moves.size()).arg(result.moves.mid(0,36).join(' ')));answer->reset(id,def,a,result.moves,b);answer->show();
         });
     }
     void buildTime(){
@@ -410,7 +420,7 @@ public:
     Window(){
         setWindowTitle("Cube · 魔方练习台");auto *root=new QVBoxLayout(this);root->setContentsMargins(8,8,8,8);
         catalog=new QComboBox;for(const auto &v:rules.call("catalog").toList()){auto e=v.toMap();builtinIds<<e["id"].toString();catalog->addItem(e["name"].toString(),e["id"]);}
-        auto *bar=line(root);bar->addWidget(catalog,1);auto *library=new GlassAction("收藏资料");library->setFixedWidth(80);bar->addWidget(library);
+        auto *bar=line(root);bar->addWidget(catalog,1);auto *library=new GlassAction("收藏资料");library->setSizePolicy(QSizePolicy::Fixed,QSizePolicy::Fixed);library->setFixedWidth(80);bar->addWidget(library);
         connect(library,&QPushButton::clicked,this,[this]{Collection dialog(this);if(dialog.exec()==QDialog::Accepted){
             const int i=catalog->findData(dialog.selectedModel());if(i>=0){catalog->setCurrentIndex(i);tabs->setCurrentIndex(0);}
         }});
@@ -444,6 +454,8 @@ int main(int argc,char **argv){
                 const QStringList query=id.startsWith("pg-")?QStringList{scrambled,goal,traced,"[]"}:QStringList{scrambled,goal};
                 for(const auto &m:Rules::strings(engine.call("solve",id,query)))scrambled=engine.call("turn",id,{scrambled,m}).toString();
                 if(scrambled!=goal||engine.call("lessons",id).toList().isEmpty())return 4;
+                const QString moved=engine.call("turn",id,{solved,mix.first()}).toString();
+                if(engine.call("unturn",id,{moved,mix.first()}).toString()!=solved)return 6;
                 qInfo()<<id<<"native rules and A→B passed";
             }
             QTemporaryDir isolated;QSettings::setPath(QSettings::NativeFormat,QSettings::UserScope,isolated.path());app.setApplicationName("CubeSelfTest");
