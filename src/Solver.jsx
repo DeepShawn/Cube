@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { SOLVED, applyMoves, validate } from "./cube.js";
 import { solveBetween } from "./solve.js";
 import { CubeView } from "./CubeView.jsx";
-import { Button, FACE_COLORS, FACE_NAMES } from "./ui.jsx";
+import { Button, GlassCard, Select, Segments, FACE_COLORS, FACE_NAMES } from "./ui.jsx";
 
 const FACES = "URFDLB";
 const checker = applyMoves(SOLVED, ["U2", "D2", "F2", "B2", "L2", "R2"]);
@@ -20,18 +20,8 @@ function FaceEditor({ state, paint, color }) {
     <div className="net-scroll">
       <label className="face-picker">
         录入视图{" "}
-        <select
-          aria-label="录入视图"
-          value={focus}
-          onChange={(e) => setFocus(e.target.value)}
-        >
-          <option value="">六面展开图</option>
-          {[...FACES].map((f) => (
-            <option key={f} value={f}>
-              {FACE_NAMES[f]}面放大
-            </option>
-          ))}
-        </select>
+        <Select aria-label="录入视图" value={focus} onValueChange={setFocus}
+          items={[{value:"",label:"六面展开图"}, ...[...FACES].map(f => ({value:f, label:FACE_NAMES[f] + "面放大"}))]} />
       </label>
       {focus && <p className="hint">{HOLD[focus]}按实物从左到右填入九格。</p>}
       <div className={focus ? "net focused-net" : "net"}>
@@ -147,37 +137,20 @@ export default function Solver({ practiceState, onPractice }) {
   }
   return (
     <div className="work-grid solver-grid">
-      <section className="panel editor">
+      <GlassCard className="panel editor">
         <div className="section-top">
           <h2>录入六面</h2>
-          <div className="pills">
-            {["A", "B"].map((v) => (
-              <button
-                key={v}
-                aria-pressed={side === v}
-                onClick={() => setSide(v)}
-              >
-                {v === "A" ? "起点 A" : "目标 B"}
-              </button>
-            ))}
-          </div>
+          <Segments aria-label="选择录入局面" value={side} onValueChange={setSide}
+            options={[{value:"A",label:"起点 A"}, {value:"B",label:"目标 B"}]} />
         </div>
         <p className="hint">
           白面朝上、绿面朝前。按照展开图选色填格，中心字母标明面向。
         </p>
-        <div className="palette" role="group" aria-label="选择贴纸颜色">
-          {[...FACES].map((f) => (
-            <button
-              key={f}
-              aria-pressed={color === f}
-              onClick={() => setColor(f)}
-            >
-              <i style={{ background: FACE_COLORS[f] }} />
-              {FACE_NAMES[f].slice(-1)}
-              <small>{[...current].filter((x) => x === f).length}</small>
-            </button>
-          ))}
-        </div>
+        <Segments className="color-palette" aria-label="选择贴纸颜色"
+          value={color} onValueChange={setColor}
+          options={[...FACES].map(f => ({value:f, label: <span className="color-label">
+            <i style={{background:FACE_COLORS[f]}}/>{FACE_NAMES[f].slice(-1)}
+            <small>{[...current].filter(x=>x===f).length}</small></span>}))} />
         <FaceEditor
           state={current}
           color={color}
@@ -186,12 +159,12 @@ export default function Solver({ practiceState, onPractice }) {
           }
         />
         <div className="inline-controls">
-          <button onClick={() => edit(SOLVED)}>填为复原态</button>
-          <button onClick={() => edit(practiceState)}>载入练习局面</button>
+          <Button onClick={() => edit(SOLVED)}>填为复原态</Button>
+          <Button onClick={() => edit(practiceState)}>载入练习局面</Button>
           {side === "B" && (
             <>
-              <button onClick={() => edit(a)}>复制起点 A</button>
-              <button onClick={() => edit(checker)}>棋盘格目标</button>
+              <Button onClick={() => edit(a)}>复制起点 A</Button>
+              <Button onClick={() => edit(checker)}>棋盘格目标</Button>
             </>
           )}
         </div>
@@ -203,7 +176,7 @@ export default function Solver({ practiceState, onPractice }) {
             {busy ? "计算中…" : "计算 A → B"}
           </Button>
           {busy && (
-            <button
+            <Button
               onClick={() => {
                 job.current?.abort();
                 setBusy(false);
@@ -211,7 +184,7 @@ export default function Solver({ practiceState, onPractice }) {
               }}
             >
               取消计算
-            </button>
+            </Button>
           )}
         </div>
         {error && (
@@ -219,8 +192,8 @@ export default function Solver({ practiceState, onPractice }) {
             {error}
           </p>
         )}
-      </section>
-      <section className="panel solution">
+      </GlassCard>
+      <GlassCard className="panel solution">
         <div className="section-top">
           <h2>
             {result ? "解法回放" : side === "A" ? "起点预览" : "目标预览"}
@@ -248,20 +221,20 @@ export default function Solver({ practiceState, onPractice }) {
             </p>
             <div className="moves">
               {result.moves.map((m, i) => (
-                <button
+                <Button
                   key={i}
                   aria-current={step === i + 1 ? "step" : undefined}
                   onClick={() => go(i + 1)}
                 >
                   {m}
-                </button>
+                </Button>
               ))}
             </div>
             <div className="inline-controls">
-              <button disabled={!step} onClick={() => go(step - 1)}>
+              <Button disabled={!step} onClick={() => go(step - 1)}>
                 上一步
-              </button>
-              <button
+              </Button>
+              <Button
                 disabled={!result.moves.length}
                 onClick={() => {
                   if (step === result.moves.length) setStep(0);
@@ -269,18 +242,18 @@ export default function Solver({ practiceState, onPractice }) {
                 }}
               >
                 {play ? "暂停" : "播放"}
-              </button>
-              <button
+              </Button>
+              <Button
                 disabled={step === result.moves.length}
                 onClick={() => go(step + 1)}
               >
                 下一步
-              </button>
-              <button onClick={() => onPractice(preview)}>接手练习</button>
+              </Button>
+              <Button onClick={() => onPractice(preview)}>接手练习</Button>
             </div>
           </>
         )}
-      </section>
+      </GlassCard>
     </div>
   );
 }

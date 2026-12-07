@@ -7,6 +7,7 @@ import React, {
 } from "react";
 import { applyMove, SOLVED } from "./cube.js";
 import "./cube-view.css";
+import { Button } from "./ui.jsx";
 
 const FACES = {
   U: { normal: [0, 1, 0], right: [1, 0, 0], down: [0, 0, 1] },
@@ -399,7 +400,7 @@ export function CubeView({ state = SOLVED, onMove, highlight }) {
           );
         })}
       </svg>
-      <button
+      <Button
         type="button"
         className="cube-viewport__home"
         aria-label="复位魔方视角"
@@ -417,7 +418,7 @@ export function CubeView({ state = SOLVED, onMove, highlight }) {
         >
           <path d="M4 10a8 8 0 1 1 1.3 7.1M4 4.6v5.8h5.8" />
         </svg>
-      </button>
+      </Button>
     </div>
   );
 }

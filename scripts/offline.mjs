@@ -6,6 +6,7 @@ import { writePortable } from './portable.mjs';
 const dist = 'dist';
 const notices = [];
 for (const [label, path] of [
+  ['DeepShawn/LiquidUI', 'vendor/liquid-ui/LICENSE'],
   ['DeepShawn/liquid-glass', 'vendor/liquid-glass/LICENSE'],
   ...['cubejs', 'react', 'react-dom', 'scheduler', 'tailwindcss', '@ui-sdk/core', '@ui-sdk/react']
     .map(name => [name, 'node_modules/' + name + '/LICENSE']),

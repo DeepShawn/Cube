@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Button } from "./ui.jsx";
+import { Button, GlassCard, Select, Segments, Switch, Modal } from "./ui.jsx";
 import { scramble } from "./cube.js";
+import { getPuzzle } from "./puzzles/index.js";
 import {
   average5,
   effective,
@@ -20,8 +21,29 @@ export function useElapsed(start) {
   }, [start]);
   return start === null ? 0 : Math.max(0, now - start);
 }
-export function PhysicalTimer({ player, record, visible }) {
-  const [moves, setMoves] = useState(() => scramble());
+export function PhysicalTimer({puzzle = "333", ...props}) {
+  return <TimerPad key={puzzle} puzzle={puzzle} {...props}/>;
+}
+function TimerPad({ player, record, visible, puzzle, scrambleFactory }) {
+  const factory = useRef(scrambleFactory);
+  factory.current = scrambleFactory;
+  const [moves, setMoves] = useState(null);
+  const [round, setRound] = useState(0);
+  useEffect(() => {
+    let current = true;
+    async function prepare() {
+      try {
+        const sequence = puzzle === "333" ? scramble() :
+          puzzle === "222" || puzzle === "pyram" ? getPuzzle(puzzle).scramble() :
+          await factory.current?.();
+        if (current) setMoves(Array.isArray(sequence) ? sequence.join(" ") : String(sequence ?? ""));
+      } catch {
+        if (current) setMoves("");
+      }
+    }
+    prepare();
+    return () => { current = false; };
+  }, [puzzle, round]);
   const [inspection, setInspection] = useState(false);
   const [phase, setPhase] = useState("ready");
   const [start, setStart] = useState(null);
@@ -36,6 +58,7 @@ export function PhysicalTimer({ player, record, visible }) {
     const now = performance.now();
     const prev = timing.current;
     if (prev.phase === "ready") {
+      if (moves === null) return;
       const phase = inspection ? "inspect" : "run";
       timing.current = {
         phase,
@@ -66,9 +89,11 @@ export function PhysicalTimer({ player, record, visible }) {
         mode: "physical",
         player: prev.player,
         penalty: prev.penalty,
-        scramble: moves.join(" "),
+        scramble: moves,
+        puzzle,
       });
-      setMoves(scramble());
+      setMoves(null);
+      setRound(i => i + 1);
       change("ready");
     }
   }
@@ -89,23 +114,18 @@ export function PhysicalTimer({ player, record, visible }) {
     return () => window.removeEventListener("keydown", key);
   });
   return (
-    <section className="panel timer-pad">
+    <GlassCard className="panel timer-pad">
       <div className="section-top">
         <h2>实物计时</h2>
-        <label className="mini">
-          <input
-            type="checkbox"
-            checked={inspection}
-            disabled={phase !== "ready"}
-            onChange={(e) => setInspection(e.target.checked)}
-          />{" "}
+        <label className="mini timer-switch">
+          <Switch aria-label="观察计时" checked={inspection} disabled={phase !== "ready"} onCheckedChange={setInspection}/>
           观察计时
         </label>
       </div>
       <p className="timer-digits" role="timer">
         {formatTime(phase === "ready" ? (last ? effective(last) : 0) : elapsed)}
       </p>
-      <Button className="primary" onClick={act}>
+      <Button className="primary" disabled={moves === null} onClick={act}>
         {phase === "ready"
           ? inspection
             ? "开始观察"
@@ -121,20 +141,22 @@ export function PhysicalTimer({ player, record, visible }) {
       </p>
       <div className="scramble">
         <strong>{last && phase === "ready" ? "下一组打乱" : "实物打乱"}</strong>
-        <code>{moves.join(" ")}</code>
+        <code>{moves === null ? "正在生成…" : moves || "请自行打乱实物后开始计时。"}</code>
       </div>
-    </section>
+    </GlassCard>
   );
 }
-export function Scores({ records, player, refresh, onError }) {
+export function Scores({ records, player, refresh, onError, puzzle = "333" }) {
   const [mode, setMode] = useState("physical");
   const [show, setShow] = useState(20);
   const [everyone, setEveryone] = useState(false);
   const input = useRef(null);
-  const mine = records
-    .filter((r) => r.player === (player.trim() || "我") && r.mode === mode)
+  const [pendingDelete, setPendingDelete] = useState(null);
+  const matches = records.filter(r => (r.puzzle || "333") === puzzle && r.mode === mode);
+  const mine = matches
+    .filter((r) => r.player === (player.trim() || "我"))
     .sort((a, b) => b.at - a.at);
-  const list = everyone ? records.filter((r) => r.mode === mode) : mine;
+  const list = everyone ? matches : mine;
   const ranking = [...list].sort(
     (a, b) => effective(a) - effective(b) || a.at - b.at,
   );
@@ -159,32 +181,15 @@ export function Scores({ records, player, refresh, onError }) {
     setTimeout(() => URL.revokeObjectURL(url), 2000);
   }
   return (
-    <section className="panel">
+    <GlassCard className="panel">
       <div className="section-top">
         <h2>本地成绩</h2>
-        <select
-          aria-label="成绩项目"
-          value={mode}
-          onChange={(e) => setMode(e.target.value)}
-        >
-          <option value="physical">实物三阶</option>
-          <option value="virtual">虚拟三阶</option>
-        </select>
+        <Select aria-label="成绩项目" value={mode} onValueChange={setMode}
+          items={[{value:"physical",label:"实物计时"},{value:"virtual",label:"虚拟练习"}]}/>
       </div>
-      <div className="pills score-filter">
-        {[
-          [false, "当前玩家"],
-          [true, "所有玩家"],
-        ].map(([v, label]) => (
-          <button
-            key={label}
-            aria-pressed={everyone === v}
-            onClick={() => setEveryone(v)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      <Segments className="score-filter" aria-label="排行榜范围" value={everyone ? "all" : "mine"}
+        onValueChange={v => setEveryone(v === "all")}
+        options={[{value:"mine",label:"当前玩家"},{value:"all",label:"所有玩家"}]}/>
       <div className="score-stats">
         <div>
           <span>单次最佳</span>
@@ -209,26 +214,10 @@ export function Scores({ records, player, refresh, onError }) {
                   {r.player} · {new Date(r.at).toLocaleString("zh-CN")}
                 </small>
               </div>
-              <select
-                aria-label="调整罚时"
-                value={r.penalty}
-                onChange={(e) => {
-                  const penalty = e.target.value;
-                  update(() => saveRecord({ ...r, penalty }));
-                }}
-              >
-                <option>OK</option>
-                <option>+2</option>
-                <option>DNF</option>
-              </select>
-              <button
-                onClick={() => {
-                  if (window.confirm("删除这条成绩？"))
-                    update(() => removeRecord(r.id));
-                }}
-              >
-                删除
-              </button>
+              <Select aria-label="调整罚时" value={r.penalty}
+                onValueChange={penalty => update(() => saveRecord({...r,penalty}))}
+                items={["OK","+2","DNF"].map(value => ({value,label:value}))}/>
+              <Button onClick={() => setPendingDelete(r)}>删除</Button>
             </li>
           ))}
         </ol>
@@ -237,12 +226,20 @@ export function Scores({ records, player, refresh, onError }) {
           这个项目还没有成绩。完成一次计时后会显示在这里。
         </p>
       )}
+      {pendingDelete && <Modal open closeButton={false} title="删除这条成绩？"
+        onOpenChange={open => { if (!open) setPendingDelete(null); }}
+        footer={<><Button onClick={() => setPendingDelete(null)}>取消</Button>
+          <Button className="danger" onClick={() => {
+            const id = pendingDelete.id; setPendingDelete(null); update(() => removeRecord(id));
+          }}>确认删除</Button></>}>
+        <p>{pendingDelete.player} · {formatTime(effective(pendingDelete))} · {new Date(pendingDelete.at).toLocaleString("zh-CN")}</p>
+      </Modal>}
       {ranking.length > show && (
-        <button onClick={() => setShow(show + 20)}>再显示 20 条</button>
+        <Button onClick={() => setShow(show + 20)}>再显示 20 条</Button>
       )}
       <div className="inline-controls">
-        <button onClick={download}>导出成绩</button>
-        <button onClick={() => input.current.click()}>导入成绩</button>
+        <Button onClick={download}>导出成绩</Button>
+        <Button onClick={() => input.current.click()}>导入成绩</Button>
         <input
           ref={input}
           type="file"
@@ -260,6 +257,6 @@ export function Scores({ records, player, refresh, onError }) {
           }}
         />
       </div>
-    </section>
+    </GlassCard>
   );
 }
