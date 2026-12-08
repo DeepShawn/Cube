@@ -1,5 +1,5 @@
 import React, {useEffect,useRef,useState} from 'react';
-import {Button, Card, Segments, Select} from '../ui.jsx';
+import {Button, Card, ColorPalette, Sticker, Segments, Select} from '../ui.jsx';
 import {formatTime} from '../records.js';
 import {getPuzzle} from './index.js';
 import {inverse} from './common.js';
@@ -37,9 +37,9 @@ function Editor({puzzle,state,color,paint}) {
           style.left=((2-row+col)*100/6)+'%';
           style.top=(row*100/3)+'%';
         }
-        return <Button key={i} material="tinted" className={'color-tile '+(isPyramid && col%2?'point-down':'point-up')}
+        return <Sticker key={i} className={'color-tile '+(isPyramid && col%2?'point-down':'point-up')}
           aria-label={face+' 面第 '+(i+1)+' 格，'+names[state[idx]]} style={style}
-          onClick={()=>paint(idx,color)}><span>{state[idx]}</span></Button>;
+          onClick={()=>paint(idx,color)}><span>{state[idx]}</span></Sticker>;
       })}</div>
     </div>)}</div>;
 }
@@ -105,10 +105,11 @@ function Solver({puzzle,practiceState}) {
   const colors=palette(puzzle.id),names=colorNames(puzzle.id);
   return <div className="work-grid puzzle-workbench">
     <Card className="panel"><div className="section-top"><h2>{puzzle.id==='222'?'六面录入':'四面录入'}</h2>
-      <Segments options={[{value:'A',label:'起点 A'},{value:'B',label:'目标 B'}]} value={side} onValueChange={setSide}/></div>
+      <Segments aria-label="选择录入局面" options={[{value:'A',label:'起点 A'},{value:'B',label:'目标 B'}]} value={side} onValueChange={setSide}/></div>
       <p className="hint">{puzzle.id==='222'?'保持白上、绿前、红右的参考方向，两次录入使用同一握法。':'正视绿面，上尖朝上。绿、红、蓝面朝上的尖都是 U；底面展开图朝上的尖是 B。'}</p>
-      <div className="inline-controls puzzle-palette">{puzzle.faces.map(f=><Button key={f} aria-pressed={color===f}
-        onClick={()=>setColor(f)}><i style={{background:colors[f]}}/>{names[f]} {Array.from(state).filter(c=>c===f).length}</Button>)}</div>
+      <ColorPalette value={color} onValueChange={setColor} options={puzzle.faces.map(f=>({
+        value:f,label:names[f],color:colors[f],count:[...state].filter(c=>c===f).length,
+      }))}/>
       <Editor puzzle={puzzle} state={state} color={color} paint={(i,c)=>edit(state.slice(0,i)+c+state.slice(i+1))}/>
       <div className="inline-controls"><Button onClick={()=>edit(puzzle.solved)}>填为复原态</Button><Button onClick={()=>edit(practiceState)}>载入练习局面</Button>
         {side==='B'&&<><Button onClick={()=>edit(a)}>复制起点 A</Button><Button onClick={()=>edit(run(puzzle,puzzle.solved,puzzle.id==='222'?['R2','F2','R2']:['U','L',"U'","L'"]))}>载入图案目标</Button></>}</div>

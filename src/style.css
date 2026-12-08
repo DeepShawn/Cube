@@ -200,13 +200,13 @@ header { background: var(--md-sys-color-surface); border-bottom: 1px solid var(-
   border: 0;
   opacity: 1;
 }
-.cube-viewport__home::part(btn) {
+.cube-viewport__home::part(icon-btn) {
   width: 44px;
   height: 44px;
   padding: 0;
   border-radius: 50%;
 }
-.display-panel .cube-viewport__home::part(btn) {
+.display-panel .cube-viewport__home::part(icon-btn) {
   background-color: #38314f;
 }
 
@@ -250,21 +250,25 @@ header { background: var(--md-sys-color-surface); border-bottom: 1px solid var(-
 .net-face { min-width: 0; margin: 0; padding: 0; border: 0; }
 .net-face legend { font-size: 12px; line-height: 1.5; font-weight: 600; color: var(--muted); }
 .net-face > div { display: grid; grid-template-columns: repeat(3,1fr); gap: 2px; padding: 2px; background: #282b32; border-radius: 6px; }
-.net-face button { min-width: 0; font: 600 11px var(--mono); aspect-ratio: 1; padding: 0; border: 0; border-radius: 2px; text-align: center; color: #182129; }
-.net-face button span { opacity: .76; }
-.net-face button:disabled { opacity: 1; }
-.net-face button:focus-visible { position: relative; z-index: 1; }
-.focused-net button { min-height: 44px; }
+.net-face .sticker { min-width: 0; font: 600 11px var(--mono); aspect-ratio: 1; padding: 0; border: 0; border-radius: 2px; text-align: center; color: #182129; }
+.net-face .sticker span { opacity: .76; }
+.net-face .sticker:disabled { opacity: 1; }
+.net-face .sticker:focus-visible { position: relative; z-index: 1; }
+.focused-net .sticker { min-height: 44px; }
 .face-U { grid-area: 1/2; }
 .face-R { grid-area: 2/3; }
 .face-F { grid-area: 2/2; }
 .face-D { grid-area: 3/2; }
 .face-L { grid-area: 2/1; }
 .face-B { grid-area: 2/4; }
-.color-palette { margin: 12px 0; }
-.color-label { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; }
-.color-label i { width: 14px; height: 14px; border-radius: 4px; box-shadow: inset 0 0 0 1px #27232d40; }
-.color-label small { font: 11px var(--mono); }
+.color-palette { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 6px; margin: 12px 0; }
+.color-palette label {
+  display: flex; justify-content: center; align-items: center; gap: 3px; min-height: 44px; padding: 0 3px;
+  border: 1px solid var(--line); border-radius: 16px; color: var(--ink); cursor: pointer; font-size: 13px;
+}
+.color-palette label:has([aria-checked="true"]) { background: var(--md-sys-color-primary-container); border-color: var(--accent); }
+.color-palette i { width: 13px; height: 13px; border-radius: 4px; box-shadow: inset 0 0 0 1px #27232d50; }
+.color-palette small { font: 11px var(--mono); }
 .solution .cube-viewport, .lesson-stage .cube-viewport { height: 285px; margin: 16px 0; background: var(--md-sys-color-surface-container-low); border-radius: 20px; }
 .solution .cube-viewport__scene, .lesson-stage .cube-viewport__scene { height: 100%; }
 
@@ -272,8 +276,8 @@ header { background: var(--md-sys-color-surface); border-bottom: 1px solid var(-
 .moves .action, .lesson-steps .action { min-width: 34px; font-family: var(--mono); }
 .lesson-layout { display: grid; grid-template-columns: minmax(160px, 224px) minmax(0, 1fr); gap: 16px; align-items: start; }
 .lesson-nav { display: grid; gap: 3px; padding: 8px; background: var(--md-sys-color-surface-container-low); border: 0; }
-.lesson-tab { justify-content: start; gap: 4px; text-align: start; }
-.lesson-tab[aria-current=step], .lesson-move[aria-current=step], .moves .action[aria-current=step] {
+.lesson-tab::part(btn) { justify-content: start; gap: 4px; text-align: start; }
+.lesson-tab[data-current=step]::part(btn), .lesson-move[data-current=step]::part(btn), .moves .action[data-current=step]::part(btn) {
   color: var(--md-sys-color-on-primary-container);
   background: var(--md-sys-color-primary-container);
   border-color: transparent;
@@ -358,8 +362,6 @@ footer > span:first-child { font-weight: 640; }
   .header-wrap, main, footer { width: calc(100% - 24px); }
   .panel, .lesson-content { padding: 13px; }
   .page-heading h1 { font-size: 30px; }
-  .color-label { gap: 2px; font-size: 12px; }
-  .color-label small { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

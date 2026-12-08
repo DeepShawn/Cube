@@ -3,9 +3,9 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['scripts/**', 'data/chains/**', 'notices/**', 'native/**', '.github/workflows/native-build.yml', 'src/**', 'public/models/**', 'package*.json', 'vendor/liquid-ui', '.gitmodules']
+    paths: ['scripts/**', 'data/chains/**', 'notices/**', 'native/**', '.github/workflows/native-build.yml', 'src/**', 'public/models/**', 'package*.json', 'vendor/qt-md3', '.gitmodules']
   pull_request:
-    paths: ['scripts/**', 'data/chains/**', 'notices/**', 'native/**', '.github/workflows/native-build.yml', 'src/**', 'public/models/**', 'package*.json', 'vendor/liquid-ui', '.gitmodules']
+    paths: ['scripts/**', 'data/chains/**', 'notices/**', 'native/**', '.github/workflows/native-build.yml', 'src/**', 'public/models/**', 'package*.json', 'vendor/qt-md3', '.gitmodules']
 permissions:
   contents: read
 concurrency:
@@ -37,13 +37,6 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install pillow fonttools brotli
-      - name: Pin the asset-generator Python used by CMake
-        shell: python
-        run: |
-          import os, sys
-          with open(os.environ['GITHUB_ENV'],'a',encoding='utf-8') as out:
-              print('CUBE_ASSET_PYTHON='+sys.executable, file=out)
       - run: npm ci
       - run: npm ci --prefix native
       - run: node native/prepare.mjs

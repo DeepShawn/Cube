@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Select } from "../ui.jsx";
+import { Select, Sticker } from "../ui.jsx";
 import { HEIGHT_FACES, HEIGHT_NAMES } from "./geometry.js";
 import { MirrorCalibration, useDimensions } from "./mode.jsx";
 const upper = { U: "B", R: "U", F: "U", D: "F", L: "U", B: "U" };
@@ -61,8 +61,7 @@ export function MirrorInput({ state, paint, pick, setPick }) {
                   const n = k * 9 + i,
                     v = values[state[n]];
                   return (
-                    <button
-                      type="button"
+                    <Sticker
                       key={n}
                       disabled={i === 4}
                       aria-label={
@@ -77,7 +76,7 @@ export function MirrorInput({ state, paint, pick, setPick }) {
                       onClick={() => paint(n, pick)}
                     >
                       {v}
-                    </button>
+                    </Sticker>
                   );
                 })}
               </div>

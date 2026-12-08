@@ -8,6 +8,7 @@ const dist = 'dist';
 const notices = [];
 for (const [label, path] of [
   ['cubing.js 0.66.1 · puzzle geometry and search data · https://github.com/cubing/cubing.js', 'notices/cubing-MPL-2.0.txt'],
+  ['Material Symbols Outlined · Google · radio_button_checked and radio_button_unchecked · https://github.com/google/material-design-icons', 'node_modules/@material/web/LICENSE'],
   ['tslib', 'node_modules/tslib/LICENSE.txt'],
   ...['@material/web', 'lit', 'lit-html', 'lit-element', '@lit/reactive-element', '@lit/context', 'cubejs', 'react', 'react-dom', 'scheduler']
     .map(name => [name, 'node_modules/' + name + '/LICENSE']),

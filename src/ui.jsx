@@ -2,6 +2,10 @@ import React, { useId, useLayoutEffect, useRef, useState } from "react";
 import "@material/web/labs/gb/components/button/md-gb-button.js";
 import "@material/web/labs/gb/components/card/md-gb-card.js";
 import "@material/web/labs/gb/components/switch/md-gb-switch.js";
+import "@material/web/labs/gb/components/iconbutton/md-gb-icon-button.js";
+import "@material/web/labs/gb/components/radio/md-gb-radio.js";
+import "@material/web/labs/segmentedbutton/outlined-segmented-button.js";
+import "@material/web/labs/segmentedbuttonset/outlined-segmented-button-set.js";
 import "@material/web/dialog/dialog.js";
 import "@material/web/select/outlined-select.js";
 import "@material/web/select/select-option.js";
@@ -27,7 +31,7 @@ const interactiveSelector = [
   "[contenteditable]:not([contenteditable=false])",
   "[role=radio]", "[role=tab]", "[role=button]", "[role=combobox]", "[role=switch]",
   "md-tabs", "md-gb-button", "md-outlined-select", "md-outlined-text-field",
-  "md-gb-switch", "md-dialog", "md-slider",
+  "md-gb-switch", "md-gb-radio", "md-gb-icon-button", "md-outlined-segmented-button", "md-dialog", "md-slider",
 ].join(",");
 
 export function isShortcutControl(event) {
@@ -75,7 +79,7 @@ export function Tabs({ options, value, onValueChange, ...props }) {
 }
 
 function shiftSegment(event) {
-  const buttons = Array.from(event.currentTarget.querySelectorAll("button:not(:disabled)"));
+  const buttons = Array.from(event.currentTarget.children).filter(item => !item.disabled);
   const index = buttons.indexOf(event.target);
   if (index < 0) return;
   const last = buttons.length - 1;
@@ -88,37 +92,78 @@ function shiftSegment(event) {
     default: return;
   }
   event.preventDefault();
-  buttons[next].focus();
-  buttons[next].click();
+  const button = buttons[next].shadowRoot.querySelector("button");
+  button.focus();
+  button.click();
 }
 
 export function Segments({ options, value, onValueChange, className = "", ...props }) {
-  return <div className={`material-segments ${className}`} role="radiogroup" onKeyDown={shiftSegment} {...props}>
-    {options.map(item => {
-      const selected = item.value === value;
-      return <button key={item.value} type="button" role="radio" aria-checked={selected}
-        tabIndex={selected ? 0 : -1} disabled={item.disabled}
-        className={`material-segment btn btn-sm btn-tonal ${selected ? "btn-selected" : "btn-unselected"}`}
-        onClick={() => onValueChange(item.value)}>{item.label}</button>;
-    })}
+  const ref = useControlEvent("segmented-button-set-selection", event => {
+    if (event.detail.selected) onValueChange(options[event.detail.index].value);
+  });
+  return <md-outlined-segmented-button-set ref={ref} className={`material-segments ${className}`}
+    onKeyDown={shiftSegment} {...props}>
+    {options.map(item => <md-outlined-segmented-button key={item.value} label={item.label}
+      selected={item.value === value} disabled={item.disabled}
+      tabIndex={item.value === value ? undefined : -1}/>)}
+  </md-outlined-segmented-button-set>;
+}
+
+export function ColorPalette({ options, value, onValueChange }) {
+  const name = useId();
+  const ref = useControlEvent("change", event => onValueChange(event.target.value));
+  return <div className="color-palette" role="radiogroup" aria-label="选择贴纸颜色" ref={ref}>
+    {options.map(item => <label key={item.value}>
+      <md-gb-radio name={name} value={item.value} role="radio" checked={item.value === value}
+        aria-checked={String(item.value === value)} aria-label={[item.label, item.count].join(" ").trim()}/>
+      <i aria-hidden="true" style={{background: item.color}}/>{item.label}
+      {item.count !== undefined && <small>{item.count}</small>}
+    </label>)}
   </div>;
 }
 
-export function Button({ children, className = "", material, type = "button", ...props }) {
+export function Button({ children, className = "", type = "button",
+  "aria-expanded": expanded, "aria-current": current, "aria-controls": controls, ...props }) {
+  const ref = useRef(null);
+  // Material delegates focus to the actual button. Forward the step and the
+  // cross-root disclosure relationship, which are not in its ARIA template.
+  useLayoutEffect(() => {
+    if (!current && !controls) return;
+    const host = ref.current;
+    let active = true;
+    let button;
+    host.updateComplete.then(() => {
+      if (!active) return;
+      button = host.shadowRoot.querySelector('[part="btn"]');
+      if (current) button.ariaCurrent = current;
+      if (controls && "ariaControlsElements" in button) {
+        const panel = host.getRootNode().getElementById(controls);
+        if (panel) button.ariaControlsElements = [panel];
+      }
+    });
+    return () => {
+      active = false;
+      if (button && current) button.removeAttribute("aria-current");
+      if (button && controls && "ariaControlsElements" in button) button.ariaControlsElements = null;
+    };
+  }, [current, controls]);
   const classes = className.split(/\s+/);
   let color = "outlined";
   if (classes.includes("primary") || classes.includes("danger")) color = "filled";
-  else if (classes.includes("turn-key")) color = "tonal";
+  else if (classes.includes("turn-key") || current) color = "tonal";
   else if (classes.includes("text-button")) color = "text";
-  // Preserve light-DOM ARIA relationships and the physical geometry of puzzle stickers.
-  if (material === "tinted" || Object.hasOwn(props, "aria-controls") || Object.hasOwn(props, "aria-expanded") ||
-      Object.hasOwn(props, "aria-current") || Object.hasOwn(props, "aria-pressed")) {
-    return <button type={type} className={`action btn btn-sm btn-${color} ${className}`} {...props}>
-      {children}
-    </button>;
-  }
-  return <md-gb-button type={type} color={color} square={classes.includes("turn-key")}
-    size="sm" className={`action ${className}`} {...props}>{children}</md-gb-button>;
+  return <md-gb-button ref={ref} type={type} color={color} square={classes.includes("turn-key")}
+    size="sm" className={`action ${className}`} data-current={current}
+    aria-expanded={expanded === undefined ? undefined : String(expanded)} {...props}>{children}</md-gb-button>;
+}
+
+export function Sticker({ children, className = "", ...props }) {
+  return <md-gb-button type="button" color="text" size="xs" square
+    className={`sticker ${className}`} {...props}>{children}</md-gb-button>;
+}
+
+export function IconButton(props) {
+  return <md-gb-icon-button type="button" color="outlined" size="sm" {...props}/>;
 }
 
 export function Select({ items, value, onValueChange, className = "", ...props }) {

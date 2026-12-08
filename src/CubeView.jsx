@@ -9,7 +9,7 @@ import { applyMove, SOLVED } from "./cube.js";
 import "./cube-view.css";
 import { useMirrorMode, useDimensions } from "./mirror/mode.jsx";
 import { mirrorSurfaces, HEIGHT_FACES } from "./mirror/geometry.js";
-import { Button } from "./ui.jsx";
+import { IconButton } from "./ui.jsx";
 
 const FACES = {
   U: { normal: [0, 1, 0], right: [1, 0, 0], down: [0, 0, 1] },
@@ -439,8 +439,7 @@ export function CubeView({ state = SOLVED, onMove, highlight }) {
           );
         })}
       </svg>
-      <Button
-        type="button"
+      <IconButton
         className="cube-viewport__home"
         aria-label="复位魔方视角"
         title="复位视角"
@@ -457,7 +456,7 @@ export function CubeView({ state = SOLVED, onMove, highlight }) {
         >
           <path d="M4 10a8 8 0 1 1 1.3 7.1M4 4.6v5.8h5.8" />
         </svg>
-      </Button>
+      </IconButton>
     </div>
   );
 }

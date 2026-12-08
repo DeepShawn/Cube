@@ -60,13 +60,13 @@ Web 与原生客户端共享版本化的型号定义、求解规则、回放和�
 | 平台 | 当前工程实现 | 离线交付与验证 |
 | --- | --- | --- |
 | Web | React 19、Vite、Google Material Web 2.5.0 与 Material 3 Expressive 主题 | Pages 项目站按站点缓存资源；Cube.html 自带模型和求解器，可首次断网打开 |
-| 原生 Android | Qt 6 Android ARM64 构建，原生触摸与绘制 | APK 内置规则、课程和型号，另构建 x86_64 模拟器版本验证飞行模式启动 |
-| 原生 iOS | Qt 6 iOS，Xcode 构建设备与模拟器应用 | 模拟器安装启动；设备 IPA 的真机分发需要 Apple 签名 |
-| 原生 Windows | Qt 6 Widgets，MSVC x64，本机鼠标与键盘 | 可解压的应用与所需 DLL，构建后直接运行原生自检 |
+| 原生 Android | Qt 6、qt-md3，Android ARM64 原生触摸与绘制 | APK 内置规则、课程和型号，另构建 x86_64 模拟器版本验证飞行模式启动 |
+| 原生 iOS | Qt 6、qt-md3，Xcode 构建设备与模拟器应用 | 模拟器安装启动；设备 IPA 的真机分发需要 Apple 签名 |
+| 原生 Windows | Qt 6、qt-md3，MSVC x64，本机鼠标与键盘 | 可解压的应用与所需 DLL，构建后直接运行原生自检 |
 
 ### 界面组件
 
-Web 从锁定版本的 `@material/web` 导入页签、卡片、表单与操作按钮，分段选择使用同一库的按钮样式。页面主题采用 Material 3 Expressive，组件和样式一同打包供离线使用。模型表面的贴纸使用准确面色，镜面块形状、表盘、扇片与齿轮按各自机构绘制。三个原生版本直接使用 LiquidUI 的 C++ 光栅绘制接口，动作按钮在本机实现 liquid-glass 的按压反馈。
+Web 从锁定版本的 `@material/web` 导入页签、卡片、表单、分段选择、开关和操作按钮。页面主题采用 Material 3 Expressive，组件和样式一同打包供离线使用。模型表面的贴纸使用准确面色，镜面块形状、表盘、扇片与齿轮按各自机构绘制。三个原生版本直接链接 qt-md3，使用该库的 Material 3 Expressive 控件。画板采用库内卡片与缩放按钮，专用几何绘制保留在卡片内部。
 
 [查看本版可交互型号、求解覆盖和审查入口](../../README.md)
 
@@ -91,6 +91,6 @@ Web 从锁定版本的 `@material/web` 导入页签、卡片、表单与操作�
 
 ## 参考资料
 
-- [DeepShawn/liquid-glass 固定版本的使用说明](https://github.com/DeepShawn/liquid-glass/blob/6dedc5d0e7f54b04740bf250d82dab23f9f0a72e/README.md) · [组件导出](https://github.com/DeepShawn/liquid-glass/blob/6dedc5d0e7f54b04740bf250d82dab23f9f0a72e/src/components/liquid-glass/index.ts) · [许可证](https://github.com/DeepShawn/liquid-glass/blob/6dedc5d0e7f54b04740bf250d82dab23f9f0a72e/LICENSE)
+- [Google Material 3 Expressive](https://m3.material.io/) · [Material Web](https://github.com/material-components/material-web) · [qt-md3 原生组件库](https://github.com/sorrowfeng/qt-md3/tree/012ad33348518f969894a3617edc7989d6644024)
 - [WCA 竞赛项目、成绩规则与动作记号](https://www.worldcubeassociation.org/regulations/) · [Jaap’s Puzzle Page 机制与变种索引](https://www.jaapsch.net/puzzles/) · [Twisty Puzzles Museum 型号目录](https://twistypuzzles.com/app/museum/museum_search.php)
 - [Herbert Kociemba 的三阶两阶段算法](https://kociemba.org/math/twophase.htm) · [GitHub Pages 自定义工作流](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages)

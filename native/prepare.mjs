@@ -24,9 +24,11 @@ await build({root,configFile:false, logLevel:'warn', publicDir:false,plugins:[{
 Cube.initSolver()
 await writeFile(resolve(dest,'tables.json'),JSON.stringify({moves:Cube.moveTables,pruning:Cube.pruningTables}))
 await copyFile(resolve(root,'node_modules/cubejs/LICENSE'),resolve(dest,'cubejs-LICENSE.txt'))
-await copyFile(resolve(root,'vendor/liquid-glass/LICENSE'),resolve(dest,'liquid-glass-LICENSE.txt'))
-await copyFile(resolve(root,'vendor/liquid-ui/LICENSE'),resolve(dest,'LiquidUI-LICENSE.txt'))
-await copyFile(resolve(root,'vendor/liquid-ui/native/assets/fonts/OFL.txt'),resolve(dest,'fonts-OFL.txt'))
+for (const [source, name] of [
+  ['LICENSE', 'qt-md3-LICENSE.txt'],
+  ['NOTICE.md', 'qt-md3-NOTICE.txt'],
+  ['resources/fonts/LICENSE-ROBOTO.txt', 'Roboto-Apache-2.0.txt'],
+]) await copyFile(resolve(root, 'vendor/qt-md3', source), resolve(dest, name))
 const polyfills=await readFile(resolve(root,'native/polyfills.js'),'utf8')
 const rules=await readFile(resolve(dest,'rules.js'),'utf8')
 // Qt V4 supports modern builtins but its destructuring implementation differs
