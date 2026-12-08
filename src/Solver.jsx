@@ -5,6 +5,8 @@ import { CubeView } from "./CubeView.jsx";
 import {
   Button,
   Card,
+  ColorPalette,
+  Sticker,
   Select,
   Segments,
   FACE_COLORS,
@@ -53,7 +55,7 @@ function FaceEditor({ state, paint, color }) {
                   const index = fi * 9 + i,
                     value = state[index];
                   return (
-                    <button
+                    <Sticker
                       key={i}
                       style={{ background: FACE_COLORS[value] }}
                       disabled={i === 4}
@@ -68,7 +70,7 @@ function FaceEditor({ state, paint, color }) {
                       onClick={() => paint(index, color)}
                     >
                       {i === 4 ? face : <span>{value}</span>}
-                    </button>
+                    </Sticker>
                   );
                 })}
               </div>
@@ -189,22 +191,10 @@ export default function Solver({ practiceState, onPractice }) {
           />
         ) : (
           <>
-            <Segments
-              className="color-palette"
-              aria-label="选择贴纸颜色"
-              value={color}
-              onValueChange={setColor}
-              options={[...FACES].map((f) => ({
-                value: f,
-                label: (
-                  <span className="color-label">
-                    <i style={{ background: FACE_COLORS[f] }} />
-                    {FACE_NAMES[f].slice(-1)}
-                    <small>{[...current].filter((x) => x === f).length}</small>
-                  </span>
-                ),
-              }))}
-            />
+            <ColorPalette value={color} onValueChange={setColor} options={[...FACES].map(face => ({
+              value: face, label: FACE_NAMES[face].slice(-1), color: FACE_COLORS[face],
+              count: [...current].filter(sticker => sticker === face).length,
+            }))}/>
             <FaceEditor
               state={current}
               color={color}

@@ -4,14 +4,15 @@
 #include <QVector3D>
 #include <QLineF>
 #include <cmath>
-#include <QToolButton>
+#include <QPainterPath>
+#include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QWheelEvent>
 #include <QtMath>
 #include <QPainter>
 #include <QResizeEvent>
 #include <algorithm>
-#include "paint.hpp"
+#include "widgets/MdButton.h"
 
 namespace {
 // Face-sized illustrations use the same 300-by-300 source coordinates as the
@@ -41,18 +42,77 @@ const QList<QPainterPath>& pictureArt(){
 }
 }
 
-Board::Board(std::function<QVariantList(const QString&)> reader) : loadPictureTiles(std::move(reader)) {
-    tools=new QWidget(this);
-    auto *row=new QHBoxLayout(tools);row->setContentsMargins(0,0,0,0);row->setSpacing(1);
-    for(const auto &entry:QList<QPair<QString,double>>{{"＋",2},{"−",.5},{"↺",0}}){
-        auto *button=new QToolButton;button->setText(entry.first);button->setAccessibleName(entry.second==2?"放大":entry.second==.5?"缩小":"复位视图");row->addWidget(button);
-        connect(button,&QToolButton::clicked,this,[this,factor=entry.second]{magnify(factor,QPointF(width()/2.,height()/2.));});
-    }
-    tools->adjustSize();setMinimumHeight(176); setMaximumHeight(295);
-    setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Expanding);
-    setAccessibleName(QStringLiteral("魔方展开图。点面片着色；练习模式点击或横向滑动转层。"));
+class Board::Diagram final : public QWidget {
+    Board &board;
+    QString puzzle, state;
+    QStringList faces;
+    std::function<QVariantList(const QString&)> loadPictureTiles;
+    int faceSize=9;
+    QList<QPainterPath> tiles;
+    QVariantList polygons, pictureTiles;
+    QStringList palette;
+    QStringList modelFaces;
+    QVariantMap dimensions;
+    double zoom=1;
+    QPointF offset, dragOffset;
+    QPoint start;
+    int startIndex=-1;
+    void rebuild();
+    int hit(const QPointF &p) const;
+protected:
+    void paintEvent(QPaintEvent *) override;
+    void mousePressEvent(QMouseEvent *) override;
+    void mouseReleaseEvent(QMouseEvent *) override;
+    void mouseMoveEvent(QMouseEvent *) override;
+    void wheelEvent(QWheelEvent *) override;
+    void resizeEvent(QResizeEvent *) override;
+public:
+    Diagram(Board &owner, std::function<QVariantList(const QString&)> reader)
+        : QWidget(&owner), board(owner), loadPictureTiles(std::move(reader)) {}
+    void magnify(double factor, QPointF focus);
+    void configure(QString id, const QVariantMap& definition);
+    void showState(QString next);
+    static QColor color(QChar face);
+};
+
+Board::Board(std::function<QVariantList(const QString&)> reader)
+    : diagram(new Diagram(*this, std::move(reader))) {
+    auto *layout = new QVBoxLayout(this);
+    layout->setContentsMargins(8, 8, 8, 6);
+    layout->setSpacing(2);
+    diagram->setMinimumHeight(164);
+    diagram->setAccessibleName(QStringLiteral("魔方展开图。点面片着色，点击或横向滑动转层。"));
+    layout->addWidget(diagram, 1);
+
+    auto *actions = new QHBoxLayout;
+    actions->setSpacing(4);
+    actions->addStretch();
+    const auto addZoom = [this, actions](const QString &label, double factor) {
+        auto *button = new md::MdButton(label, this);
+        button->setVariant(md::ButtonVariant::Tonal);
+        button->setButtonSize(md::ButtonSize::Small);
+        actions->addWidget(button);
+        connect(button, &QAbstractButton::clicked, this, [this, factor] {
+            diagram->magnify(factor, diagram->rect().center());
+        });
+    };
+    addZoom(QStringLiteral("放大"), 2);
+    addZoom(QStringLiteral("缩小"), 0.5);
+    addZoom(QStringLiteral("复位视图"), 0);
+    layout->addLayout(actions);
+    setMaximumHeight(345);
+    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
 }
-QColor Board::color(QChar face) {
+
+void Board::configure(QString id, const QVariantMap &definition) {
+    diagram->configure(std::move(id), definition);
+}
+
+void Board::showState(QString next) {
+    diagram->showState(std::move(next));
+}
+
+QColor Board::Diagram::color(QChar face) {
     if(face=='U') return QColor("#f7f4e5");
     if(face=='D') return QColor("#e7c448");
     if(face=='F') return QColor("#3a9d77");
@@ -61,20 +121,21 @@ QColor Board::color(QChar face) {
     if(face=='B') return QColor("#537fcd");
     return QColor("#aaa");
 }
-void Board::configure(QString id,const QVariantMap& def) {
+void Board::Diagram::configure(QString id,const QVariantMap& def) {
     puzzle=id; faces=def["faces"].toStringList(); faceSize=def["size"].toInt();
     dimensions=def["dimensions"].toMap();palette=def["palette"].toStringList();polygons=def["polygons"].toList();modelFaces=def["touchTurns"].toStringList();zoom=1;offset={};rebuild();update();
 }
-void Board::showState(QString next) {
+void Board::Diagram::showState(QString next) {
     state=std::move(next);
     if(puzzle=="mirror")rebuild();
     pictureTiles=puzzle=="picture"&&state.size()==60?loadPictureTiles(state):QVariantList{};
     update();
 }
-void Board::resizeEvent(QResizeEvent* e) {
-    QWidget::resizeEvent(e);tools->move(std::max(0,width()-tools->width()-3),3);glass={};rebuild();
+void Board::Diagram::resizeEvent(QResizeEvent* e) {
+    QWidget::resizeEvent(e);
+    rebuild();
 }
-void Board::rebuild() {
+void Board::Diagram::rebuild() {
     tiles.clear();
     if(faces.isEmpty()) return;
     if(puzzle=="gearshift"){
@@ -158,17 +219,9 @@ void Board::rebuild() {
         }
     }
 }
-void Board::paintEvent(QPaintEvent*) {
+void Board::Diagram::paintEvent(QPaintEvent*) {
     QPainter p(this); p.setRenderHint(QPainter::Antialiasing);
-    if(glass.size()!=size() && width()>0 && height()>0) {
-        liquidui::Paint source;
-        source.begin(width(),height(),1,liquidui::rgb(0xe9f2ed));
-        const liquidui::Rect frame{2,2,float(width()-4),float(height()-4)};
-        source.gradient(frame,16,125,{{liquidui::rgb(0xd5eae0),0},{liquidui::rgb(0xdde4f4),1}});
-        source.glass(frame.inset(3,3),14,liquidui::rgb(0xffffff,.30f));
-        glass=QImage(reinterpret_cast<const uchar*>(source.pixels()),width(),height(),QImage::Format_ARGB32).copy();
-    }
-    p.drawImage(QPoint(0,0),glass);p.translate(offset);p.scale(zoom,zoom);
+    p.translate(offset);p.scale(zoom,zoom);
     if(puzzle=="gearshift"){
         const QStringList corner={"URF","UFL","ULB","UBR","DFR","DLF","DBL","DRB"};const int count[]={8,5,8,5,5,8,5,8};
         for(int n=0;n<tiles.size()&&n<state.size();++n){const QRectF r=tiles[n].boundingRect();const auto c=r.center();const double rad=r.width()/2;
@@ -250,20 +303,22 @@ void Board::paintEvent(QPaintEvent*) {
         }
     }
 }
-int Board::hit(const QPointF& at) const { const auto p=(at-offset)/zoom;for(int i=0;i<tiles.size();++i)if(tiles[i].contains(p))return i;return -1; }
-void Board::mousePressEvent(QMouseEvent* e){start=e->position().toPoint();dragOffset=offset;startIndex=hit(e->position());}
-void Board::magnify(double factor,QPointF focus){
+int Board::Diagram::hit(const QPointF& at) const { const auto p=(at-offset)/zoom;for(int i=0;i<tiles.size();++i)if(tiles[i].contains(p))return i;return -1; }
+void Board::Diagram::mousePressEvent(QMouseEvent* e){start=e->position().toPoint();dragOffset=offset;startIndex=hit(e->position());}
+void Board::Diagram::magnify(double factor,QPointF focus){
     if(factor==0){zoom=1;offset={};}else{
         const double next=std::clamp(zoom*factor,1.,32.);
         offset=next==1?QPointF():focus-(focus-offset)*(next/zoom);zoom=next;
     }
     update();
 }
-void Board::wheelEvent(QWheelEvent* e){magnify(e->angleDelta().y()>0?1.4:1/1.4,e->position());e->accept();}
-void Board::mouseMoveEvent(QMouseEvent* e){
+void Board::Diagram::wheelEvent(QWheelEvent* e){magnify(e->angleDelta().y()>0?1.4:1/1.4,e->position());e->accept();}
+void Board::Diagram::mouseMoveEvent(QMouseEvent* e){
     if(zoom>1 && (e->buttons()&Qt::LeftButton)){offset=dragOffset+e->position()-start;update();}
 }
-void Board::mouseReleaseEvent(QMouseEvent* e){
+void Board::Diagram::mouseReleaseEvent(QMouseEvent* e){
+    const auto &selectTile = board.selectTile;
+    const auto &turn = board.turn;
     if(zoom>1 && (e->position()-start).manhattanLength()>7){startIndex=-1;return;}
     if(startIndex<0 || startIndex>=tiles.size())return;
     if(selectTile && hit(e->position())==startIndex)selectTile(startIndex);

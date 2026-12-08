@@ -1,5 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {Button,Card,Select,Segments,FACE_COLORS} from '../ui.jsx';
+import {Button,Card,ColorPalette,Sticker,Select,Segments,FACE_COLORS} from '../ui.jsx';
 import {formatTime} from '../records.js';
 import {mechanical,mechanicalInverse,bandLabels,cornerNames,teeth} from './rules.js';
 import './mechanical.css';
@@ -14,8 +14,8 @@ function BandBoard({state,paint}) {
     const i=f*4+cell,group=marked[i],name=state[i];
     const label=face+' 面第 '+(cell+1)+' 格，'+(faceText[name]?.slice(-1)||'未知')+(group?'，连块 '+group:'');
     const style={backgroundColor:FACE_COLORS[name]};
-    return paint?<Button key={i} style={style} material="tinted" className="mechanical-tile" aria-label={label}
-      onClick={()=>paint(i)}><span>{group||'·'}</span></Button>:
+    return paint?<Sticker key={i} style={style} className="mechanical-tile" aria-label={label}
+      onClick={()=>paint(i)}><span>{group||'·'}</span></Sticker>:
       <span key={i} style={style} className="mechanical-tile" aria-label={label}>{group||'·'}</span>;
    })}
   </div></div>)}</div>;
@@ -73,10 +73,11 @@ function Solver({p,state}) {
    setRes({id:++serial.current,start:a,moves:p.solve(a,b)});setError('');
   }catch(e){setRes(null);setError(e.message);}}
  return <div className="work-grid"><Card className="panel"><h2>{p.id==='band222'?'录入六面':'录入八个齿位'}</h2>
-  <Segments options={[opt('A','起点 A'),opt('B','目标 B')]} value={side} onValueChange={setSide}/>
+  <Segments aria-label="选择录入局面" options={[opt('A','起点 A'),opt('B','目标 B')]} value={side} onValueChange={setSide}/>
   {p.id==='band222'?<><p className="hint">A 块位于左下棱，白上绿前。起点、目标始终保持相同的参考方向。</p>
-    <div className="inline-controls puzzle-palette">{[...'URFDLB'].map(f=><Button key={f} aria-pressed={f===color}
-     onClick={()=>setColor(f)}><i style={{background:FACE_COLORS[f]}}/>{faceText[f].slice(-1)}</Button>)}</div></>:
+    <ColorPalette value={color} onValueChange={setColor} options={[...'URFDLB'].map(f=>({
+      value:f,label:faceText[f].slice(-1),color:FACE_COLORS[f],
+    }))}/></>:
     <p className="hint">依次读 URF 等八个角。用复原时的齿标作零位，每个角正视自身标记，顺时针计齿。</p>}
   <Board p={p} state={before} paint={i=>change(i,color)} edit={change}/>
   <div className="inline-controls"><Button onClick={()=>edit(p.solved)}>填为复原态</Button><Button onClick={()=>edit(state)}>载入练习局面</Button>

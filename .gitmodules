@@ -1,6 +1,3 @@
-[submodule "vendor/liquid-glass"]
-	path = vendor/liquid-glass
-	url = https://github.com/DeepShawn/liquid-glass.git
-[submodule "vendor/liquid-ui"]
-	path = vendor/liquid-ui
-	url = https://github.com/DeepShawn/LiquidUI.git
+[submodule "vendor/qt-md3"]
+	path = vendor/qt-md3
+	url = https://github.com/sorrowfeng/qt-md3.git

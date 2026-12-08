@@ -16,8 +16,7 @@
 .puzzle-replay .replay-progress { text-align:center; margin:.2rem 0; }
 .puzzle-replay .inline-controls { justify-content:center; }
 .puzzle-moves { display:flex; flex-wrap:wrap; gap:4px; margin-top:.7rem; }
-.puzzle-moves [aria-current=step],.puzzle-palette [aria-pressed=true] {outline:2px solid var(--accent,#387d71); outline-offset:1px;}
-.puzzle-palette i {display:inline-block; width:.8em; height:.8em; margin-right:.35em; border-radius:50%; border:1px solid #46544b66; }
+.puzzle-moves [data-current=step]::part(btn) {outline:2px solid var(--accent,#387d71); outline-offset:1px;}
 .puzzle-net { display:grid; margin:1rem auto; gap:.32rem; max-width:400px; }
 .puzzle-net-pocket {grid-template-columns:repeat(4,minmax(0,1fr));grid-template-areas:". U . ." "L F R B" ". D . .";}
 .puzzle-net-pocket .netpos-U {grid-area:U}.puzzle-net-pocket .netpos-F {grid-area:F}
