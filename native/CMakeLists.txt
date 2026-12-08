@@ -29,6 +29,7 @@ if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/generated/rules.js")
   message(FATAL_ERROR "Run npm ci then node native/prepare.mjs in the repository root before configuring.")
 endif()
 file(GLOB rules CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/generated/*.json" "${CMAKE_CURRENT_SOURCE_DIR}/generated/*.js" "${CMAKE_CURRENT_SOURCE_DIR}/generated/*.txt")
+qt_add_resources(Cube "fonts" PREFIX "/cube" FILES fonts/CubeHan-Regular.otf)
 qt_add_resources(Cube "rules" PREFIX "/cube" BASE "${CMAKE_CURRENT_SOURCE_DIR}/generated" FILES ${rules})
 # These additional Google icons are used by MD3 selects, number fields and
 # file pickers when the platform has no Material Symbols font installed.

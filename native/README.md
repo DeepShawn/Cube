@@ -2,7 +2,7 @@
 
 Android、iOS 与 Windows 共用编译为机器码的 Qt 6 C++ 客户端。导航、触摸、画板、点色、计时、回放和本地成绩由 Qt Widgets、QPainter、QElapsedTimer 与 QSettings 提供。算法和课程作为 Qt 资源嵌入安装包，计算在设备本地的 Qt V4（QJSEngine）中运行。求解使用后台线程，渲染不经过 HTML 或 WebView。
 
-三端通过 qt-md3 使用原生 Material 3 Expressive 控件。画板的卡片容器和控制按钮也直接使用库组件，内部的面片、齿轮、表针和块厚度由 Cube 根据对应型号绘制。实现随客户端打包，可离线使用。Web 对应使用 Google 的 Material Web 组件。[qt-md3 项目与设计依据](https://github.com/sorrowfeng/qt-md3)
+三端通过 qt-md3 使用原生 Material 3 Expressive 控件。画板的卡片容器和控制按钮也直接使用库组件，内部的面片、齿轮、表针和块厚度由 Cube 根据对应型号绘制。Roboto 和项目内置中文所需的 Noto Sans CJK SC 字形随客户端打包，离线使用时也能正常显示。Web 对应使用 Google 的 Material Web 组件。[qt-md3 项目与设计依据](https://github.com/sorrowfeng/qt-md3)
 
 ## 使用
 

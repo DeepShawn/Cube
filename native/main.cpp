@@ -3,6 +3,8 @@
 #include <QClipboard>
 #include <QDateTime>
 #include <QFutureWatcher>
+#include <QFontDatabase>
+#include <QTextLayout>
 #include <QGridLayout>
 #include <QDialog>
 #include <QFormLayout>
@@ -480,7 +482,14 @@ public:
 };
 }
 int main(int argc,char **argv){
-    md::MdDesign::configureHighDpi();QApplication app(argc,argv);md::MdDesign::initialize(&app,"zh-Hans");
+    md::MdDesign::configureHighDpi();
+    QApplication app(argc,argv);
+    const int fontId = QFontDatabase::addApplicationFont(":/cube/fonts/CubeHan-Regular.otf");
+    const QStringList fallback = QFontDatabase::applicationFontFamilies(fontId);
+    if (fallback.isEmpty()) { qCritical("Unable to load the bundled Han font"); return 1; }
+    md::MdTypeScale::setCjkFallbackFamilies(fallback + md::MdTypeScale::cjkFallbackFamilies());
+    QFontDatabase::addApplicationFallbackFontFamily(QChar::Script_Han, fallback.first());
+    md::MdDesign::initialize(&app,"zh-Hans");
     auto &theme=md::MdTheme::instance();theme.setThemeMode(md::ThemeMode::Light);
     theme.setSeedColor(QColor("#5248a6"));theme.setSchemeVariant(md::SchemeVariant::Expressive);theme.setDynamicColor(true);
     auto palette=app.palette();palette.setColor(QPalette::Window,theme.color(md::ColorRole::Surface));
@@ -488,6 +497,17 @@ int main(int argc,char **argv){
     QCoreApplication::setOrganizationName("DeepShawn");QCoreApplication::setApplicationName("Cube");
     try{
         if(app.arguments().contains("--self-test")){
+            // Exercise the shaping path used by Material widgets, including on a
+            // Windows runner with no installed Simplified Chinese language pack.
+            QTextLayout chinese(QStringLiteral("魔方教学计时成绩"), md::MdTypeScale::font(md::TypeStyle::BodyMedium));
+            chinese.beginLayout();
+            chinese.createLine();
+            chinese.endLayout();
+            const auto runs = chinese.glyphRuns();
+            if (runs.isEmpty()) { qCritical("Han text was not shaped"); return 7; }
+            for (const auto &run : runs) {
+                if (run.glyphIndexes().contains(0)) { qCritical("Missing Chinese glyph in Material type scale"); return 7; }
+            }
             Rules engine(true);
             for(const auto &entry:engine.call("catalog").toList()){
                 const QString id=entry.toMap()["id"].toString();const auto d=engine.call("definition",id).toMap();const QString solved=d["solved"].toString();
