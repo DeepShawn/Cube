@@ -38,7 +38,6 @@
 .reference-list ul { columns: 2; column-gap: 32px; list-style: none; padding: 0; }
 .reference-list li { break-inside: avoid; padding: 8px 0; border-top: 1px solid var(--line); }
 .specimen-links { display: inline-flex; gap: 8px; flex-wrap: wrap; font-size: 13px; }
-.catalog-board { display: block; width: 100%; aspect-ratio: 8/5; min-height: 160px; margin: 12px 0; border-radius: 14px; background: var(--md-sys-color-surface-container-low); }
 .turn-list { max-height: 320px; overflow: auto; }
 .paint-sample { width: 24px; height: 24px; border: 1px solid #241d334d; border-radius: 6px; }
 main details code { overflow-wrap: anywhere; }

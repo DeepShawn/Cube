@@ -9,7 +9,7 @@ import {clockTurnDeltas} from '../src/special/clock-rules.js'
 import {inverseClock} from '../src/special/rules.js'
 import {inverseSquare} from '../src/special/square-rules.js'
 import {buildCatalogCourses} from '../src/catalog/courses.js'
-import {special} from './special.js'
+import {special, mechanismState} from './special.js'
 import { SOLVED, FACES, applyMove, scramble, validate, invert, applyMoves } from '../src/cube.js'
 import { computeSolution } from '../src/solve-worker.js'
 import { LESSONS } from '../src/lessons.js'
@@ -18,6 +18,9 @@ import { pyraminx } from '../src/puzzles/pyraminx.js'
 import { pocketLessons, pyramidLessons } from '../src/puzzles/lessons.js'
 import { apply as applyGeometry, applyAll as applySequence, scrambleModel, validateCatalog, solveCatalog } from '../src/catalog/engine.js'
 import {builtinScenes, mirrorMesh} from '../src/motion/builtins.js'
+import {solidScene} from '../src/motion/solids.js'
+import {mechanismMesh} from '../src/motion/mechanisms.js'
+const isMechanism = id => id==='clock'||id==='sq1'||id==='gearshift'
 const getPuzzle = id => id==='222' ? {...pocket,lessons:pocketLessons} : {...pyraminx,lessons:pyramidLessons}
 let catalog = []
 const models = new Map()
@@ -36,7 +39,7 @@ function geometry(op,id,args) {
   if(!model)throw Error('缺少该型号的本地数据')
   if(op==='definition') {
     return {faces:model.faceNames, size:0, solved:encode(model.solved), moves:model.selectable.flatMap(m=>[token([m,1]),token([m,-1])]),
-      palette:model.palette, polygons:model.polygons, scene:model.scene}
+      palette:model.palette, scene:solidScene(model.scene)}
   }
   if(op==='turn')return encode(applyGeometry(model,decode(args[0]),parse(args[1])))
   if(op==='run')return encode(applySequence(model,decode(args[0]),JSON.parse(args[1]).map(parse)))
@@ -96,16 +99,23 @@ export function invoke(op,id,...args) {
   if(op==='catalog') return ids.map(id=>({id,name:names[id]})).concat(catalog.map(({id,name})=>({id,name})))
   if(op==='inverse')return inverse(id,args[0])
   if(op==='mirrorMesh')return mirrorMesh(args[0],args[1]?JSON.parse(args[1]):undefined)
+  if(op==='mechanism'){
+    const [state,move,pins]=args
+    return mechanismMesh(id,mechanismState(id,state),move||null,pins?pins.split(','):[])
+  }
   if(op==='unturn')return invoke('turn',id,args[0],inverse(id,args[1]))
   if(op==='run'&&!id.startsWith('pg-'))return JSON.parse(args[1]).reduce((state,m)=>invoke('turn',id,state,m),args[0])
   if(op==='motion'){
     const [move]=args
-    if(id==='clock')return move==='y2'?{flip:true}:{deltas:clockTurnDeltas(move)}
-    if(id==='sq1')return move==='/'?{flip:true}:{deltas:move.slice(1,-1).split(',').map(Number)}
-    if(id==='gearshift')return {deltas:gearTurnDeltas(move)}
+    if(isMechanism(id)){
+      const flip=move==='y2'||move==='/'
+      const deltas=flip||move.startsWith('pin:') ? undefined : id==='clock'?clockTurnDeltas(move):id==='sq1'?move.slice(1,-1).split(',').map(Number):gearTurnDeltas(move)
+      const rig=args[1] ? invoke('mechanism',id,args[1],move,args[2]) : undefined
+      return {token:move,flip,deltas,rig}
+    }
     const [face,power]=id.startsWith('pg-')?parse(move):[move,1]
     const motion=(builtinScenes[id] ?? models.get(id)?.scene)?.motions[face]
-    return motion?{...motion,angle:motion.angle*power}:{}
+    return motion?{...motion,angle:motion.angle*power,token:move}:{}
   }
   if(op==='canTurn'&&id==='band222')return mechanical(id).legal(args[0],args[1])
   if(op==='canTurn'&&id==='sq1'){try{special(id,'turn',args);return true}catch{return false}}
@@ -114,7 +124,11 @@ export function invoke(op,id,...args) {
     const [state,position,color]=args, i=Number(position), v=Number(color)
     return v<teeth[i]?state.slice(0,i)+v+state.slice(i+1):state
   }
-  if(op==='definition'&&builtinScenes[id])return {...definitionFor(id),scene:builtinScenes[id]}
+  if(op==='definition'&&builtinScenes[id])return {...definitionFor(id),scene:solidScene(builtinScenes[id])}
+  if(op==='definition'&&isMechanism(id)){
+    const def=id==='gearshift'?mechanics(id,op,args):special(id,op,args)
+    return {...def,scene:invoke('mechanism',id,def.solved)}
+  }
   if(id==='mirror'){
     if(op==='lessons')return courses(id)
     if(op==='calibrate')return calibrationError(JSON.parse(args[0]))||''

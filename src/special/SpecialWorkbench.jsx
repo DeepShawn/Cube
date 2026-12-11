@@ -1,24 +1,28 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Button, Card, Segments, Select, Slider } from "../ui.jsx";
-import { ClockBoard, ClockControls, ClockPicker } from "./Clock.jsx";
-import { SquareBoard, SquareControls, SquarePicker } from "./SquareOne.jsx";
+import { ClockControls, ClockPicker } from "./Clock.jsx";
+import { SquareControls, SquarePicker } from "./SquareOne.jsx";
 import {
   clockSolved,
   clockMove,
   editClockDial,
   solveClock,
   validateClock,
+  flipPins,
+  PIN_NAMES,
 } from "./clock-rules.js";
 import {
   squareSolved,
   squareMove,
   inverseSquare,
   squareEqual,
+  canSlash,
   solveSquare,
   validateSquare,
 } from "./square-rules.js";
 import { specialScramble, inverseClock, SPECIAL_LESSONS } from "./rules.js";
-import { useReplayTurn } from "../motion/useTurnAnimation.js";
+import MechanismScene from "../motion/MechanismScene.jsx";
+import { rearrange, turnSteps, useReplayTurn } from "../motion/useTurnAnimation.js";
 const specs = {
   clock: {
     solved: clockSolved,
@@ -27,7 +31,7 @@ const specs = {
     error: validateClock,
     eq: (a, b) => a.every((n, i) => n === b[i]),
     inverse: inverseClock,
-    Board: ClockBoard,
+    id: "clock",
     Controls: ClockControls,
     Picker: ClockPicker,
   },
@@ -38,7 +42,7 @@ const specs = {
     error: validateSquare,
     eq: squareEqual,
     inverse: inverseSquare,
-    Board: SquareBoard,
+    id: "sq1",
     Controls: SquareControls,
     Picker: SquarePicker,
   },
@@ -49,13 +53,7 @@ function practiceBoard(id) {
     start = scramble.reduce(spec.move, spec.solved());
   return { history: [start], actions: [], offset: 0, scramble, ranked: true };
 }
-function turnSequence(spec, state, moves) {
-  return moves.map(move => {
-    const from = state;
-    state = spec.move(state, move);
-    return {from, to:state, move, duration:move==='y2'||move==='/' ? 310 : 230};
-  });
-}
+const reviewPins = ['UL','DL'];
 function Review({ spec, origin, moves, onPractice }) {
   const [n, setN] = useState(0),
     [run, setRun] = useState(false),
@@ -81,7 +79,7 @@ function Review({ spec, origin, moves, onPractice }) {
   };
   return (
     <>
-      <spec.Board state={frames[n]} transition={transition} />
+      <MechanismScene id={spec.id} state={frames[n]} transition={transition} pins={reviewPins}/>
       <p className="lesson-progress" aria-live="polite">
         {n} / {moves.length} 步 · {end ? "已到达目标" : "下一步 " + moves[n]}
       </p>
@@ -192,6 +190,7 @@ function Editor({ id, spec, current, onPractice }) {
   function paint(index) {
     if (id === "clock") edit(editClockDial(state, index, pick));
     else {
+      if(index===24){edit({...state,middle:1-state.middle});return;}
       const rings = state.rings.map((row) => row.slice());
       rings[Math.floor(index / 12)][index % 12] = pick;
       edit({ ...state, rings });
@@ -229,7 +228,7 @@ function Editor({ id, spec, current, onPractice }) {
         <p className="hint">
           {id === "clock"
             ? "选定整点，点任意表盘设针。角表盘共用轮轴，另一面的对应角会自动反向。"
-            : "根据顶色与侧色选择实体块，再点图中扇区。角块要连续点两格，棱块点一格。中轴竖线用于核对朝向。"}{" "}
+            : "根据顶色与侧色选择实体块，再点图中扇区。角块要连续点两格，棱块点一格。可翻看底面，腰层也可直接点选。"}{" "}
         </p>
         <spec.Picker
           value={pick}
@@ -237,7 +236,7 @@ function Editor({ id, spec, current, onPractice }) {
           state={state}
           onEdit={edit}
         />
-        <spec.Board state={state} onCell={paint} />
+        <MechanismScene id={id} state={state} onPick={paint} />
         <div className="inline-controls">
           <Button onClick={() => edit(spec.solved())}>填为复原态</Button>
           <Button onClick={() => edit(current)}>载入练习局面</Button>
@@ -263,7 +262,7 @@ function Editor({ id, spec, current, onPractice }) {
             onPractice={onPractice}
           />
         ) : (
-          <spec.Board state={b} />
+          <MechanismScene id={id} state={b} />
         )}
       </Card>
     </div>
@@ -281,8 +280,25 @@ export default function SpecialWorkbench({
 function Workbench({ id, tab, onRecord, player, onNavigate }) {
   const spec = specs[id],
     [board, setBoard] = useState(() => practiceBoard(id)),
-    timing = useRef(null);
+    timing = useRef(null), [pins,setPins]=useState(["UL"]);
   const current = board.history[board.offset];
+  function reflectPins(batch) {
+    if(id!=='clock')return batch;
+    let next = pins;
+    const steps = batch.steps.map(step => {
+      const beforeDetail = next;
+      if (step.move === 'y2') next = flipPins(next);
+      return {...step,beforeDetail,afterDetail:next};
+    });
+    if (pins !== next) setPins(next);
+    return {...batch,steps};
+  }
+  function changePins(next) {
+    const pin = PIN_NAMES.find(name => pins.includes(name) !== next.includes(name));
+    if (!pin) return;
+    setPins(next);
+    setBoard({...board,transition:{from:current,to:current,move:'pin:'+pin,duration:220,beforeDetail:pins,afterDetail:next}});
+  }
   function replace(next) {
     timing.current = null;
     setBoard(next);
@@ -291,10 +307,18 @@ function Workbench({ id, tab, onRecord, player, onNavigate }) {
     replace({ history: [s], actions: [], offset: 0, scramble: [], ranked: false });
     onNavigate?.("play");
   }
+  function resetPuzzle(shuffle) {
+    const solved = spec.solved();
+    const next = shuffle ? practiceBoard(id) : {history:[solved],actions:[],offset:0,scramble:[],ranked:false};
+    const known = board.scramble.length || spec.eq(board.history[0],solved);
+    const trace = known ? [...board.scramble,...board.actions.slice(0,board.offset).flat()] : null;
+    replace({...next,transition:reflectPins(rearrange(current,solved,trace ? spec.inverse(trace) : null,next.scramble,spec.move))});
+  }
   function apply(moves) {
-    const transition = turnSequence(spec, current, moves);
-    const next = transition.at(-1)?.to;
+    const steps = turnSteps(current, moves, spec.move);
+    const next = steps.at(-1)?.to;
     if (!next) return;
+    const transition = reflectPins({steps});
     if (spec.eq(current, next)) {setBoard({...board, transition});return;}
     if (board.ranked && !timing.current)
       timing.current = {
@@ -324,7 +348,7 @@ function Workbench({ id, tab, onRecord, player, onNavigate }) {
   function seek(delta) {
     const offset = board.offset + delta;
     const moves = delta > 0 ? board.actions[board.offset] : spec.inverse(board.actions[offset]);
-    replace({...board, offset, ranked:false, transition:turnSequence(spec,current,moves)});
+    replace({...board, offset, ranked:false, transition:reflectPins({steps:turnSteps(current,moves,spec.move)})});
   }
   if (tab === "learn")
     return <Tutorial id={id} spec={spec} onPractice={takeOver} />;
@@ -346,12 +370,18 @@ function Workbench({ id, tab, onRecord, player, onNavigate }) {
                 : "自由练习"}
           </span>
         </div>
-        <spec.Board state={current} transition={board.transition} />
+        <MechanismScene id={id} state={current} transition={board.transition} pins={pins}
+          onTurn={move=>{
+            if(move.startsWith("pin:")){
+              const name=move.slice(4);
+              changePins(pins.includes(name)?pins.filter(p=>p!==name):[...pins,name]);
+            }else if(move!=="/"||canSlash(current))apply([move]);
+          }}/>
       </Card>
       <div className="sidebar">
         <Card className="panel">
           <h2>{id === "clock" ? "拨针与齿轮" : "转层与切片"}</h2>
-          <spec.Controls state={current} move={apply} />
+          <spec.Controls state={current} move={apply} pins={pins} setPins={changePins} />
           <div className="inline-controls">
             <Button
               disabled={!board.offset}
@@ -365,13 +395,13 @@ function Workbench({ id, tab, onRecord, player, onNavigate }) {
             >
               重做
             </Button>
-            <Button onClick={() => takeOver(spec.solved())}>复位</Button>
+            <Button onClick={() => resetPuzzle(false)}>复位</Button>
           </div>
         </Card>
         <Card className="panel recipe-card">
           <div className="section-top">
             <h2>当前打乱</h2>
-            <Button onClick={() => replace(practiceBoard(id))}>重新打乱</Button>
+            <Button onClick={() => resetPuzzle(true)}>重新打乱</Button>
           </div>
           <code>{board.scramble.join(" ") || "自由局面"}</code>
         </Card>

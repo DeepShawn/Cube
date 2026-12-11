@@ -13,7 +13,6 @@ struct PuzzleDefinition: Decodable {
     let moves: [String]
     let labels: [String]?
     let palette: [String]?
-    let polygons: [[Double]]?
     let scene: PuzzleMesh?
 }
 
@@ -34,6 +33,7 @@ struct Reference: Decodable {
 }
 
 struct TurnMotion: Decodable {
+    var token: String?
     var axis: [Double]?
     var angle: Double?
     var low: Double?
@@ -41,6 +41,7 @@ struct TurnMotion: Decodable {
     var cuts: [[Double]]?
     var deltas: [Double]?
     var flip: Bool?
+    var rig: PuzzleMesh?
 }
 
 struct CubeError: LocalizedError {

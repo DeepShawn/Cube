@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Button,
   Disclosure,
@@ -13,7 +13,7 @@ import { FACES, invert, scramble } from "../cube.js";
 import { solveBetween } from "../solve.js";
 import PuzzleScene from "../motion/PuzzleScene.jsx";
 import { builtinScenes } from "../motion/builtins.js";
-import { useReplayTurn } from "../motion/useTurnAnimation.js";
+import { rearrange, useReplayTurn } from "../motion/useTurnAnimation.js";
 import {
   pictureSolved,
   pictureEqual,
@@ -23,10 +23,8 @@ import {
   pictureError,
   solvePicture,
 } from "./rules.js";
-import "./picture.css";
 
-const faces = [...FACES],
-  names = ["上", "右", "下", "左"];
+const faces = [...FACES];
 const options = faces.map((f) => ({ value: f, label: FACE_NAMES[f] }));
 const art = [
   "M0 76 64 10 100 48 146 0 240 92 300 28 M0 221 96 114 152 173 202 118 300 213",
@@ -62,153 +60,6 @@ function drawPicture(ctx, tile, state) {
 function PictureScene(props) {
   return <PuzzleScene scene={builtinScenes.picture} title="图案三阶" palette={FACE_COLORS}
     colorOf={pictureColor} decorate={drawPicture} {...props}/>;
-}
-function PictureBoard({ state, onTile, focus = "all" }) {
-  const tiles = useMemo(() => pictureTiles(state), [state]);
-  const mark = useId().replace(/[^a-z0-9_-]/gi, "");
-  return (
-    <div
-      className={"picture-sheets" + (focus === "all" ? "" : " picture-focus")}
-    >
-      {faces.map((face, f) => {
-        if (focus !== "all" && focus !== face) return null;
-        return (
-          <div className="picture-face" key={face}>
-            <span>{FACE_NAMES[face]}</span>
-            <svg
-              viewBox="0 0 300 300"
-              aria-label={FACE_NAMES[face] + "面图案"}
-              role={onTile ? "group" : "img"}
-            >
-              <defs>
-                {faces.map((source, i) => (
-                  <g id={mark + "-" + face + "-" + source} key={source}>
-                    <rect width="300" height="300" fill={FACE_COLORS[source]} />
-                    <path
-                      d={art[i]}
-                      fill="none"
-                      stroke="#17292e"
-                      strokeOpacity=".53"
-                      strokeWidth="11"
-                      strokeLinejoin="round"
-                      strokeLinecap="round"
-                    />
-                    <path
-                      d={art[i]}
-                      fill="none"
-                      stroke="#fff"
-                      strokeOpacity=".64"
-                      strokeWidth="3"
-                    />
-                  </g>
-                ))}
-              </defs>
-              {Array.from({ length: 9 }, (_, j) => {
-                const index = f * 9 + j,
-                  tile = tiles[index],
-                  source = state.colors[index],
-                  x = (j % 3) * 100,
-                  y = Math.floor(j / 3) * 100;
-                const text =
-                  face +
-                  " 面第 " +
-                  (j + 1) +
-                  " 格，" +
-                  (tile
-                    ? "图案 " +
-                      source +
-                      ((tile.home % 9) + 1) +
-                      "，朝" +
-                      names[tile.direction]
-                    : "颜色 " + source + "，需要核对相邻格");
-                return (
-                  <g
-                    key={j}
-                    transform={"translate(" + x + " " + y + ")"}
-                    role={onTile ? "button" : undefined}
-                    tabIndex={onTile ? 0 : undefined}
-                    aria-label={onTile ? text : undefined}
-                    onClick={onTile ? () => onTile(index) : undefined}
-                    onKeyDown={
-                      onTile
-                        ? (e) => {
-                            if (e.key === "Enter" || e.key === " ") {
-                              e.preventDefault();
-                              if (!e.repeat) onTile(index);
-                            }
-                          }
-                        : undefined
-                    }
-                  >
-                    {tile ? (
-                      <g
-                        transform={"rotate(" + 90 * tile.direction + " 50 50)"}
-                      >
-                        <svg
-                          width="100"
-                          height="100"
-                          viewBox={
-                            ((tile.home % 9) % 3) * 100 +
-                            " " +
-                            Math.floor((tile.home % 9) / 3) * 100 +
-                            " 100 100"
-                          }
-                        >
-                          <use href={"#" + mark + "-" + face + "-" + source} />
-                        </svg>
-                        <path
-                          d="m50 12-11 15h7v14h8V27h7z"
-                          fill="#172a32"
-                          stroke="#fff"
-                          strokeWidth="2"
-                        />
-                        <text
-                          x="50"
-                          y="74"
-                          textAnchor="middle"
-                          className="picture-number"
-                        >
-                          {source}
-                          {(tile.home % 9) + 1}
-                        </text>
-                      </g>
-                    ) : (
-                      <>
-                        <rect
-                          width="100"
-                          height="100"
-                          fill={FACE_COLORS[source]}
-                        />
-                        <text
-                          x="50"
-                          y="60"
-                          textAnchor="middle"
-                          className="picture-number"
-                        >
-                          ?
-                        </text>
-                      </>
-                    )}
-                    <rect
-                      className="picture-cell-border"
-                      x="2"
-                      y="2"
-                      width="96"
-                      height="96"
-                      rx="5"
-                      fill="none"
-                      stroke="#203034"
-                      strokeWidth="4"
-                    />
-                  </g>
-                );
-              })}
-            </svg>
-          </div>
-        );
-      })}
-    </div>
-  );
 }
 function Review({ start, moves, onPractice }) {
   const [step, S] = useState(0),
@@ -415,10 +266,10 @@ function Editor({ current, onPractice }) {
             aria-label="放大面"
             value={focus}
             onValueChange={F}
-            items={[{ value: "all", label: "六面全图" }, ...options]}
+            items={[{ value: "all", label: "立体全览" }, ...options]}
           />
         </div>
-        <PictureBoard state={state} onTile={paint} focus={focus} />
+        <PictureScene state={state} onPick={paint} focus={faces.indexOf(focus)} />
         <div className="inline-controls">
           <Button onClick={() => edit(pictureSolved())}>填为复原图案</Button>
           <Button onClick={() => edit(current)}>载入练习局面</Button>
@@ -440,7 +291,7 @@ function Editor({ current, onPractice }) {
             onPractice={onPractice}
           />
         ) : (
-          <PictureBoard state={b} />
+          <PictureScene state={b} />
         )}
       </Card>
     </div>
@@ -467,6 +318,13 @@ export default function PictureWorkbench({
   function practice(s) {
     setRound({ frames: [s], moves: [], i: 0, sequence: [], ranked: false });
     onNavigate?.("play", "picture");
+  }
+  function resetPuzzle(shuffle) {
+    const solved = pictureSolved();
+    const next = shuffle ? round() : {frames:[solved],moves:[],i:0,sequence:[],ranked:false};
+    const known = board.sequence.length || pictureEqual(board.frames[0],solved);
+    const reverse = known ? invert([...board.sequence,...board.moves.slice(0,board.i)]) : null;
+    setRound({...next,transition:rearrange(current,solved,reverse,next.sequence,pictureMove)});
   }
   function move(m) {
     const next = pictureMove(current, m),
@@ -527,8 +385,8 @@ export default function PictureWorkbench({
             ))}
         </div>
         <div className="inline-controls">
-          <Button onClick={() => setRound(round())}>重新打乱</Button>
-          <Button onClick={() => practice(pictureSolved())}>复位</Button>
+          <Button onClick={() => resetPuzzle(true)}>重新打乱</Button>
+          <Button onClick={() => resetPuzzle(false)}>复位</Button>
           <Button
             disabled={!board.i}
             onClick={() => seek(-1)}

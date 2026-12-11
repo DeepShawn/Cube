@@ -36,7 +36,7 @@ Web 使用 Google 官方的 **Material Web 2.5.0**（`@material/web`），以 Ma
 
 Android 和 Windows 使用 Qt 6 与 **qt-md3** 的 Material 3 Expressive 控件。iOS 版使用 **SwiftUI 和 iOS 26 Liquid Glass** 系统导航、标签栏和按钮，由 SwiftUI Canvas 绘制魔方。三端共用规则、课程、模型和求解表，安装后可离线使用。GitHub Release 提供 Android ARM64 测试 APK、Windows x64 便携包、iOS 26 模拟器包和需签名的设备 IPA。[原生构建与使用说明](native/README.md)
 
-111 款型号都支持练习、教学和求解回放动画。立体型号可拖动查看各面，点按可见面片或使用按钮转层。魔表会转动联动表针，Square-1 会转动上下层并翻切，Gear Shift 的大小齿轮按相反方向转动。
+111 款型号的练习、教学、求解录入和回放都使用透视 3D 模型。拖动可查看各面，录入时也可选面放大。转层和打乱会连续展示部件如何移动及切面如何露出。魔表可以翻转整机并转动联动表针，Square-1 会转动上下层并翻切半体，Gear Shift 会拉开半体、反向拨动大小齿轮，再合拢。
 
 在线站首次加载并完成离线缓存后，可以断网重新打开。单文件 Cube.html 内含全部模型和求解 Worker，首次打开即可离线使用。网页版的成绩保存在当前浏览器和站点下；迁移浏览器、文件或设备时，可先导出 JSON。
 

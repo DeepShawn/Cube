@@ -1,54 +1,20 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {Button,Card,ColorPalette,Sticker,Select,Segments,FACE_COLORS} from '../ui.jsx';
+import {Button,Card,ColorPalette,Select,Segments,FACE_COLORS} from '../ui.jsx';
 import {formatTime} from '../records.js';
-import {mechanical,mechanicalInverse,bandLabels,cornerNames,teeth,gearTurnDeltas} from './rules.js';
+import {mechanical,mechanicalInverse,bandLabels,cornerNames,teeth} from './rules.js';
 import PuzzleScene from '../motion/PuzzleScene.jsx';
 import {builtinScenes} from '../motion/builtins.js';
-import {useReplayTurn,useTurnAnimation} from '../motion/useTurnAnimation.js';
+import {rearrange,useReplayTurn} from '../motion/useTurnAnimation.js';
 import './mechanical.css';
+import MechanismScene from '../motion/MechanismScene.jsx';
 
 const faceText={U:'上白',R:'右红',F:'前绿',D:'底黄',L:'左橙',B:'后蓝'};
 const opt=(value,label)=>({value,label});
-function BandBoard({state,paint}) {
- const {marked}=bandLabels(state);
- return <div className="machine-band-net">{[...'URFDLB'].map((face,f)=>
-  <div key={face} style={{gridArea:face}}><small>{face} · {faceText[face]}</small><div className="machine-band-face">
-   {[0,1,2,3].map(cell=>{
-    const i=f*4+cell,group=marked[i],name=state[i];
-    const label=face+' 面第 '+(cell+1)+' 格，'+(faceText[name]?.slice(-1)||'未知')+(group?'，连块 '+group:'');
-    const style={backgroundColor:FACE_COLORS[name]};
-    return paint?<Sticker key={i} style={style} className="mechanical-tile" aria-label={label}
-      onClick={()=>paint(i)}><span>{group||'·'}</span></Sticker>:
-      <span key={i} style={style} className="mechanical-tile" aria-label={label}>{group||'·'}</span>;
-   })}
-  </div></div>)}</div>;
-}
-function GearDial({size,value,angle}) {
- const points=[];
- for(let n=0;n<size;n++)for(const [fraction,radius] of [[-.5,15],[-.28,15],[-.19,19],[.19,19],[.28,15]]) {
-   const a=(n+fraction)*2*Math.PI/size;
-   points.push((21+radius*Math.sin(a))+','+(21-radius*Math.cos(a)));
- }
- return <svg className={'machine-gear gear-'+size} viewBox="0 0 42 42" role="img" aria-label={size+' 齿轮，第 '+value+' 齿'}>
-   <g transform={'rotate('+360*angle/size+' 21 21)'}><polygon points={points.join(' ')} fill={size===8?'#adc6cf':'#e5ba81'} stroke="#314953" strokeWidth="1"/>
-   <path d="M21 18V6" fill="none" stroke="#405c61" strokeWidth="2.4" strokeLinecap="round"/></g>
-   <circle cx="21" cy="21" r="4" fill="#f4f5ed" stroke="#314953"/></svg>;
-}
-function GearBoard({state,edit,transition}) {
- const frame=useTurnAnimation(transition), delta=frame?gearTurnDeltas(frame.move):null;
- return <div className="machine-gear-net">{cornerNames.map((corner,i)=>
-  <div key={corner} className="machine-dial"><GearDial size={teeth[i]} value={state[i]} angle={frame?Number(frame.from[i])+delta[i]*frame.progress:Number(state[i])}/>
-   <b>{corner}</b><small>{teeth[i]} 齿 · {state[i]}</small>
-   {edit&&<Select items={Array.from({length:teeth[i]},(_,k)=>opt(String(k),'第 '+k+' 齿'))} aria-label={corner+' 齿位'}
-     value={state[i]} onValueChange={v=>edit(i,v)}/>}
-  </div>)}</div>;
-}
-const marks = state => bandLabels(state).marked;
-function Board({p,state,paint,edit,transition,onTurn}) {
- if(p.id==='gearshift')return <GearBoard state={state} edit={edit} transition={transition}/>;
- if(paint)return <BandBoard state={state} paint={paint}/>;
+const marks=state=>bandLabels(state).marked;
+function Board({p,state,paint,edit,transition,onTurn,focus}) {
+ if(p.id==='gearshift')return <MechanismScene id={p.id} state={state} onPick={edit} transition={transition} onTurn={onTurn}/>;
  return <PuzzleScene scene={builtinScenes.band222} palette={FACE_COLORS} state={state} title={p.name}
-   transition={transition} marks={marks} onTurn={onTurn}/>;
+   transition={transition} marks={marks} onTurn={onTurn} onPick={paint} focus={focus}/>;
 }
 function Playback({p,start,moves,end}) {
  const [step,setStep]=useState(0),[playing,setPlaying]=useState(false);
@@ -79,6 +45,7 @@ function Solver({p,state}) {
  const [a,setA]=useState(state),[b,setB]=useState(p.solved),[side,setSide]=useState('A'),[color,setColor]=useState('U');
  const [res,setRes]=useState(null),[error,setError]=useState(''),serial=useRef(0);
  const before=side==='A'?a:b;
+ const [gear,setGear]=useState(0),[focus,setFocus]=useState('-1');
  function edit(s){(side==='A'?setA:setB)(s);setRes(null);setError('');}
  function change(i,v){edit(before.slice(0,i)+v+before.slice(i+1));}
  function calculate(){try{const aErr=p.validate(a),bErr=p.validate(b);if(aErr||bErr)throw Error((aErr?'起点 A：':'目标 B：')+(aErr||bErr));
@@ -91,7 +58,14 @@ function Solver({p,state}) {
       value:f,label:faceText[f].slice(-1),color:FACE_COLORS[f],
     }))}/></>:
     <p className="hint">依次读 URF 等八个角。用复原时的齿标作零位，每个角正视自身标记，顺时针计齿。</p>}
-  <Board p={p} state={before} paint={i=>change(i,color)} edit={change}/>
+  {p.id==='gearshift'?
+    <div className="inline-controls"><Select aria-label="选择齿轮" value={String(gear)} onValueChange={v=>setGear(Number(v))}
+      items={cornerNames.map((name,i)=>opt(String(i),name+' · '+teeth[i]+' 齿'))}/>
+      <Select aria-label="齿位" value={before[gear]} onValueChange={value=>change(gear,value)}
+        items={Array.from({length:teeth[gear]},(_,i)=>opt(String(i),'第 '+i+' 齿'))}/></div>:
+    <Select aria-label="录入视角" value={focus} onValueChange={setFocus}
+      items={[opt('-1','立体全览'),...[...'URFDLB'].map((f,i)=>opt(String(i),faceText[f]))]}/>}
+  <Board p={p} state={before} paint={i=>change(i,color)} edit={setGear} focus={Number(focus)}/>
   <div className="inline-controls"><Button onClick={()=>edit(p.solved)}>填为复原态</Button><Button onClick={()=>edit(state)}>载入练习局面</Button>
    {side==='B'&&<><Button onClick={()=>edit(a)}>复制起点 A</Button><Button onClick={()=>edit(mechanicalInverse(p.lessons[1].algorithm).reduce(p.apply,p.solved))}>载入示例目标</Button></>}
   </div><div className="inline-controls"><Button className="primary" onClick={calculate}>计算 A → B</Button></div>
@@ -99,7 +73,7 @@ function Solver({p,state}) {
   {res?<Playback key={res.id} p={p} start={res.start} moves={res.moves} end="已到达目标 B"/>:<Board p={p} state={before}/>}</Card></div>;
 }
 function makeRound(p) {
- const moves=p.scramble();return {moves,state:moves.reduce(p.apply,p.solved),history:[],ranked:true};
+ const moves=p.scramble();return {moves,state:moves.reduce(p.apply,p.solved),history:[],ranked:true,known:true};
 }
 function Bench({id,tab,player,onRecord,onNavigate}) {
  const p=mechanical(id);
@@ -111,7 +85,12 @@ function Bench({id,tab,player,onRecord,onNavigate}) {
    return()=>clearInterval(timer);
  },[round]);
  function clear(r){clock.current=null;setTime(0);setRound(r);setMessage('');}
- function practice(s){clear({moves:[],state:s,history:[],ranked:false});onNavigate?.('play',id);}
+ function practice(s){clear({moves:[],state:s,history:[],ranked:false,known:s===p.solved});onNavigate?.('play',id);}
+ function resetPuzzle(shuffle){
+   const next=shuffle?makeRound(p):{moves:[],state:p.solved,history:[],ranked:false,known:true};
+   const reverse=round.known?mechanicalInverse([...round.moves,...round.history]):null;
+   clear({...next,transition:rearrange(round.state,p.solved,reverse,next.moves,p.apply)});
+ }
  function move(m) {
    if(!p.legal(round.state,m))return;
    const now=performance.now(),next=p.apply(round.state,m);let ranked=round.ranked;
@@ -128,10 +107,10 @@ function Bench({id,tab,player,onRecord,onNavigate}) {
  if(tab==='solve')return <Solver p={p} state={round.state}/>;
  return <div className="work-grid"><Card className="panel"><div className="section-top"><h2>{p.name}</h2><span className="mono">{formatTime(time)}</span></div>
   <Board p={p} state={round.state} transition={round.transition} onTurn={move}/><p role="status">{message||(round.ranked?'首次转动开始计时。':'自由练习')}</p>
-  <p className="hint">{p.id==='band222'?'相同字母是同一实体连块，锁住的转轴会切开相连的角。':'上排为顶层四角，下排为底层四角。大齿轮与小齿轮向相反方向旋转。'}</p></Card>
+  <p className="hint">{p.id==='band222'?'相同字母是同一实体连块，锁住的转轴会切开相连的角。':'拖动查看八个角。大齿轮与小齿轮向相反方向旋转。'}</p></Card>
   <Card className="panel"><h2>机构操作</h2><p className="hint">{p.id==='band222'?'固定下左连块，使用 U、R；半转算一步。':'A 表示整机啮合。面字母表示沿该轴拉开，转指定半部，再合上。每次点击走一齿，′ 反向。'}</p>
   <div className="inline-controls">{p.moves.map(m=><Button key={m} disabled={!p.legal(round.state,m)} aria-label={'转动 '+m} onClick={()=>move(m)}>{m}</Button>)}</div>
-  <div className="inline-controls"><Button className="primary" onClick={()=>clear(makeRound(p))}>重新打乱</Button><Button onClick={()=>practice(p.solved)}>从复原态练习</Button>
+  <div className="inline-controls"><Button className="primary" onClick={()=>resetPuzzle(true)}>重新打乱</Button><Button onClick={()=>resetPuzzle(false)}>从复原态练习</Button>
    <Button disabled={!round.history.length} onClick={()=>{const h=round.history.slice(),last=h.pop();
      const back=mechanicalInverse([last])[0],next=p.apply(round.state,back);
      clear({...round,state:next,history:h,ranked:false,transition:{from:round.state,to:next,move:back}});

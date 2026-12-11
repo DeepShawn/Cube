@@ -1,5 +1,6 @@
 import React, { useState } from "react";
-import { Select, Sticker } from "../ui.jsx";
+import { Select } from "../ui.jsx";
+import { CubeView } from "../CubeView.jsx";
 import { HEIGHT_FACES, HEIGHT_NAMES } from "./geometry.js";
 import { MirrorCalibration, useDimensions } from "./mode.jsx";
 const upper = { U: "B", R: "U", F: "U", D: "F", L: "U", B: "U" };
@@ -35,7 +36,7 @@ export function MirrorInput({ state, paint, pick, setPick }) {
           value={focus}
           onValueChange={T}
           items={[
-            { value: "", label: "六面展开图" },
+            { value: "", label: "立体全览" },
             ...[...HEIGHT_FACES].map((f) => ({
               value: f,
               label: HEIGHT_NAMES[f] + "面 " + f + " · " + values[f] + " mm",
@@ -49,41 +50,7 @@ export function MirrorInput({ state, paint, pick, setPick }) {
           中心在它上方，再从左到右录入九块。
         </p>
       )}
-      <div className={focus ? "net focused-net" : "net"}>
-        {[...HEIGHT_FACES].map((f, k) =>
-          !focus || f === focus ? (
-            <fieldset key={f} className={"net-face face-" + f}>
-              <legend>
-                {f} · {values[f]} mm
-              </legend>
-              <div>
-                {Array.from({ length: 9 }, (_, i) => {
-                  const n = k * 9 + i,
-                    v = values[state[n]];
-                  return (
-                    <Sticker
-                      key={n}
-                      disabled={i === 4}
-                      aria-label={
-                        f +
-                        " 面第 " +
-                        (i + 1) +
-                        " 格，" +
-                        v +
-                        " 毫米" +
-                        (i === 4 ? "，固定中心" : "")
-                      }
-                      onClick={() => paint(n, pick)}
-                    >
-                      {v}
-                    </Sticker>
-                  );
-                })}
-              </div>
-            </fieldset>
-          ) : null,
-        )}
-      </div>
+      <CubeView state={state} focus={focus?HEIGHT_FACES.indexOf(focus):-1} onPick={i=>paint(i,pick)}/>
     </div>
   );
 }

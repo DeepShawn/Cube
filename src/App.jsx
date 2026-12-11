@@ -18,6 +18,7 @@ import MechanicalWorkbench from "./mechanical/MechanicalWorkbench.jsx";
 import {mechanicalScramble} from "./mechanical/rules.js";
 import SpecialWorkbench from "./special/SpecialWorkbench.jsx";
 import {specialScramble} from "./special/rules.js";
+import {rearrange} from "./motion/useTurnAnimation.js";
 import "./style.css";
 import "./catalog/catalog.css";
 
@@ -210,6 +211,11 @@ function App() {
     replace({ states: [s], pos: 0, seq: [], mix: [], ranked: false });
     navigate("play");
   }
+  function resetBoard(shuffle) {
+    const next = shuffle ? initialBoard() : {states:[SOLVED],pos:0,seq:[],mix:[],ranked:false};
+    const trace = board.mix.length || board.states[0] === SOLVED ? [...board.mix,...board.seq.slice(0,board.pos)] : null;
+    replace({...next,transition:rearrange(state,SOLVED,trace ? invert(trace) : null,next.mix,applyMove)});
+  }
   function move(m) {
     const next = applyMove(state, m);
     if (board.ranked && state !== SOLVED) {
@@ -233,7 +239,7 @@ function App() {
       states: [...board.states.slice(0, board.pos + 1), next],
       seq: [...board.seq.slice(0, board.pos), m],
       pos: board.pos + 1,
-      transition: {from:state,to:next,move:m,duration:m.endsWith('2')?300:235},
+      transition: {from:state,to:next,move:m,duration:m.endsWith('2')?470:365},
       ranked: board.ranked && next !== SOLVED,
     });
   }
@@ -341,7 +347,7 @@ function App() {
                   >
                     ↷ 重做
                   </Button>
-                  <Button onClick={() => practice(SOLVED)}>复位</Button>
+                  <Button onClick={() => resetBoard(false)}>复位</Button>
                 </div>
               </Card>
               <Card className="panel recipe-card">
@@ -349,7 +355,7 @@ function App() {
                   <h2>当前打乱</h2>
                   <Button
                     className="text-button"
-                    onClick={() => replace(initialBoard())}
+                    onClick={() => resetBoard(true)}
                   >
                     重新打乱 ↻
                   </Button>

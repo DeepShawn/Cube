@@ -5,6 +5,7 @@ const encode=n=>n.map(x=>String.fromCharCode(65+x)).join('')
 const decode=s=>s.split('').map(c=>c.charCodeAt(0)-65)
 const unpack=s=>{const n=decode(s);return {rings:[n.slice(0,12),n.slice(12,24)],middle:n[24]}}
 const pack=s=>encode([...s.rings[0],...s.rings[1],s.middle])
+export const mechanismState = (id,state) => id==='clock' ? decode(state) : id==='sq1' ? unpack(state) : state
 export function special(id,op,args){
   const clock=id==='clock'
   const solved=clock?encode(clockSolved()):pack(squareSolved())

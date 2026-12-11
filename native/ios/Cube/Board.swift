@@ -2,6 +2,7 @@ import SwiftUI
 import simd
 
 private typealias Vec = SIMD3<Double>
+private let lens = 3.15
 
 private func vectors(_ coordinates: [Double]) -> [Vec] {
     stride(from: 0, to: coordinates.count, by: 3).map { Vec(coordinates[$0], coordinates[$0 + 1], coordinates[$0 + 2]) }
@@ -14,51 +15,138 @@ struct PuzzleMesh: Decodable {
         let normal: Vec
         let center: Vec
         let anchor: Vec
+        let pick: Int
+        let group: Int
+        let fill: Color?
+        let move: String
+        let label: String
 
-        init(_ id: Int, _ points: [Vec], _ normal: Vec, anchor: Vec? = nil) {
+        init(_ id: Int, _ points: [Vec], _ normal: Vec, anchor: Vec? = nil, pick: Int? = nil,
+             group: Int = -1, fill: Color? = nil, move: String = "", label: String = "") {
             self.id = id
             self.points = points
             self.normal = normal
             center = points.reduce(.zero, +) / Double(points.count)
             self.anchor = anchor ?? center
+            self.pick = pick ?? id
+            self.group = group
+            self.fill = fill
+            self.move = move
+            self.label = label
+        }
+    }
+
+    private struct Support: Decodable {
+        let slot: Int
+        let normal: [Double]
+        let points: [Double]
+    }
+
+    fileprivate struct Drive: Decodable {
+        let axis: [Double]
+        let angle: Double
+        let pivot: [Double]
+        let drift: [Double]
+        let phase: Int
+
+        func transform(_ progress: Double) -> RigidTransform {
+            let shift = phase == 2 ? progress : phase == 1 ? min(clamp(progress / 0.22), clamp((1 - progress) / 0.22)) : 0
+            let amount = phase == 1 ? clamp((progress - 0.18) / 0.64) : progress
+            return RigidTransform(rotation: simd_quatd(angle: angle * amount, axis: vectors(axis)[0]),
+                                  pivot: vectors(pivot)[0], offset: vectors(drift)[0] * shift)
         }
     }
 
     fileprivate let tiles: [Tile]
-    let faceOf: [Int]
-    let touch: [String]
-    private enum CodingKeys: CodingKey { case polygons, normals, faceOf, touch, anchors }
+    fileprivate let normals: [Vec]
+    fileprivate let drives: [Drive]
+    fileprivate let hasAnchors: Bool
+    fileprivate let plates: Int
+    let kind: String?
+
+    var hasSolidSurfaces: Bool { tiles.count > plates || tiles.contains { $0.fill != nil } }
+    var hasPartMotion: Bool { drives.contains { abs($0.angle) > 0 || $0.drift.contains { $0 != 0 } } }
+
+    private enum CodingKeys: CodingKey {
+        case polygons, normals, faceOf, touch, anchors, picks, groups, fills, tags, supports, transforms, kind
+    }
 
     init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         let polygons = try values.decode([[Double]].self, forKey: .polygons)
-        let normals = try values.decode([[Double]].self, forKey: .normals).flatMap(vectors)
+        let directions = try values.decode([[Double]].self, forKey: .normals).flatMap(vectors)
         let faces = try values.decode([Int].self, forKey: .faceOf)
-        let anchors = try values.decodeIfPresent([[Double]].self,forKey:.anchors)?.flatMap(vectors) ?? []
-        faceOf = faces
-        touch = try values.decode([String].self, forKey: .touch)
-        tiles = polygons.enumerated().map { i, points in
-            Tile(i, vectors(points), normals[faces[i]], anchor:anchors.indices.contains(i) ? anchors[i] : nil)
+        let anchors = try values.decodeIfPresent([[Double]].self, forKey: .anchors)?.flatMap(vectors) ?? []
+        let touch = try values.decode([String].self, forKey: .touch)
+        let picks = try values.decodeIfPresent([Int].self, forKey: .picks) ?? []
+        let groups = try values.decodeIfPresent([Int].self, forKey: .groups) ?? []
+        let fills = try values.decodeIfPresent([String?].self, forKey: .fills) ?? []
+        let tags = try values.decodeIfPresent([String].self, forKey: .tags) ?? []
+        let supports = try values.decodeIfPresent([Support].self, forKey: .supports) ?? []
+        drives = try values.decodeIfPresent([Drive].self, forKey: .transforms) ?? []
+        kind = try values.decodeIfPresent(String.self, forKey: .kind)
+        normals = directions
+        hasAnchors = !anchors.isEmpty
+        plates = polygons.count
+        var partSurfaces: [Tile] = []
+        partSurfaces.reserveCapacity(polygons.count + supports.count)
+        for (i, points) in polygons.enumerated() {
+            let anchor = anchors.indices.contains(i) ? anchors[i] : nil
+            let pick = picks.indices.contains(i) ? picks[i] : i
+            let group = groups.indices.contains(i) ? groups[i] : -1
+            let fill = fills.indices.contains(i) ? fills[i].map(hexColor) : nil
+            partSurfaces.append(Tile(i, vectors(points), directions[faces[i]], anchor: anchor, pick: pick,
+                                     group: group, fill: fill, move: touch[i], label: tags.indices.contains(i) ? tags[i] : ""))
         }
+        for support in supports {
+            partSurfaces.append(Tile(-1, vectors(support.points), vectors(support.normal)[0],
+                                     anchor: partSurfaces[support.slot].anchor, fill: rgb(0x293849)))
+        }
+        tiles = partSurfaces
+    }
+
+    fileprivate func focus(_ face: Int) -> Vec? {
+        if kind == "clock" { return Vec(0, 0, face == 0 ? 1 : -1) }
+        if kind == "sq1" { return Vec(0, face == 0 ? 1 : -1, 0) }
+        return normals.indices.contains(face) ? normals[face] : nil
     }
 }
 
+private func clamp(_ t: Double) -> Double { min(1, max(0, t)) }
+
+private struct RigidTransform {
+    let rotation: simd_quatd
+    var pivot: Vec = .zero
+    var offset: Vec = .zero
+
+    func point(_ v: Vec) -> Vec { rotation.act(v - pivot) + pivot + offset }
+}
+
 private struct Pose {
-    var yaw = 0.57
-    var pitch = 0.36
+    var yaw = 0.56
+    var pitch = 0.39
     var zoom = 1.0
 
     func shifted(_ offset: CGSize) -> Pose {
-        Pose(yaw: yaw - offset.width * 0.011, pitch: min(1.53, max(-1.53, pitch + offset.height * 0.011)), zoom: zoom)
+        Pose(yaw: yaw - offset.width * 0.011, pitch: min(1.54, max(-1.54, pitch + offset.height * 0.011)), zoom: zoom)
     }
 }
 
 private struct ProjectedTile {
-    let id: Int
+    let tile: PuzzleMesh.Tile
     let points: [CGPoint]
-    let facing: Double
+    let center: CGPoint
+    let light: Double
     let depth: Double
-    var path: Path { polygon(points) }
+    let distance: Double
+    let plane: Vec
+    let path: Path
+
+    func ray(_ sample: CGPoint, origin: CGPoint, scale: Double) -> Double {
+        let x = (sample.x - origin.x) / scale
+        let y = (sample.y - origin.y) / scale
+        return distance / (plane.x - x * plane.y - y * plane.z)
+    }
 }
 
 private func polygon(_ points: [CGPoint]) -> Path {
@@ -68,6 +156,79 @@ private func polygon(_ points: [CGPoint]) -> Path {
         path.addLines(Array(points.dropFirst()))
         path.closeSubpath()
     }
+}
+
+private func overlap(_ a: ProjectedTile, _ b: ProjectedTile, _ middle: CGPoint) -> CGPoint? {
+    if a.path.contains(middle) && b.path.contains(middle) { return middle }
+    if let p = a.points.first(where: { b.path.contains($0) }) { return p }
+    if let p = b.points.first(where: { a.path.contains($0) }) { return p }
+    for (i, p) in a.points.enumerated() {
+        let next = a.points[(i + 1) % a.points.count]
+        let dx = next.x - p.x, dy = next.y - p.y
+        for (j, q) in b.points.enumerated() {
+            let other = b.points[(j + 1) % b.points.count]
+            let ex = other.x - q.x, ey = other.y - q.y
+            let denominator = dx * ey - dy * ex
+            if abs(denominator) < 1e-9 { continue }
+            let s = ((q.x - p.x) * ey - (q.y - p.y) * ex) / denominator
+            let t = ((q.x - p.x) * dy - (q.y - p.y) * dx) / denominator
+            if s > 1e-6 && s < 1 - 1e-6 && t > 1e-6 && t < 1 - 1e-6 {
+                return CGPoint(x: p.x + s * dx, y: p.y + s * dy)
+            }
+        }
+    }
+    return nil
+}
+
+private func surfaceOrder(_ surfaces: [ProjectedTile], origin: CGPoint, scale: Double) -> [ProjectedTile] {
+    guard scale > 0 else { return [] }
+    let sorted = surfaces.sorted { $0.depth < $1.depth }
+    let bounds = sorted.map { $0.path.boundingRect }
+    let dense = sorted.count > 2200
+    let step = scale / (dense ? 10 : 5)
+    let margin = scale * 0.00025
+    var bins: [Int: [Int]] = [:]
+    var behind = Array(repeating: [Int](), count: sorted.count)
+    var marks = Array(repeating: -1, count: sorted.count)
+    func large(_ box: CGRect) -> Bool { box.width * box.height > scale * scale * 0.025 }
+    func order(_ i: Int, _ j: Int) {
+        if marks[j] == i { return }
+        marks[j] = i
+        let area = bounds[i].intersection(bounds[j])
+        guard area.width > margin, area.height > margin,
+              let sample = overlap(sorted[i], sorted[j], CGPoint(x: area.midX, y: area.midY)) else { return }
+        let a = sorted[i].ray(sample, origin: origin, scale: scale)
+        let b = sorted[j].ray(sample, origin: origin, scale: scale)
+        if a <= 0 || b <= 0 { return }
+        if a > b + 0.000002 { behind[j].append(i) }
+        else if b > a + 0.000002 { behind[i].append(j) }
+    }
+    func cells(_ box: CGRect, _ visit: (Int) -> Void) {
+        let left = Int(floor((box.minX - origin.x) / step)), right = Int(floor((box.maxX - origin.x) / step))
+        let top = Int(floor((box.minY - origin.y) / step)), bottom = Int(floor((box.maxY - origin.y) / step))
+        for x in left...right { for y in top...bottom { visit(x * 1024 + y) } }
+    }
+    for (i, box) in bounds.enumerated() where !dense || large(box) {
+        cells(box) { cell in
+            for j in bins[cell] ?? [] { order(i,j) }
+            bins[cell, default: []].append(i)
+        }
+    }
+    if dense {
+        for (i, box) in bounds.enumerated() where !large(box) {
+            cells(box) { cell in for j in bins[cell] ?? [] { order(i,j) } }
+        }
+    }
+    var result: [ProjectedTile] = []
+    var done = Array(repeating: false, count: sorted.count)
+    func visit(_ i: Int) {
+        if done[i] { return }
+        done[i] = true
+        for j in behind[i] { visit(j) }
+        result.append(sorted[i])
+    }
+    for i in sorted.indices { visit(i) }
+    return result
 }
 
 private struct Projection {
@@ -80,31 +241,57 @@ private struct Projection {
         right = Vec(cy, 0, -sy)
         down = Vec(sy * sp, -cp, cy * sp)
         front = Vec(sy * cp, sp, cy * cp)
-        scale = min(size.width, size.height) * 0.46 * pose.zoom
-        origin = CGPoint(x: size.width/2, y: size.height/2)
+        scale = min(size.width, size.height) * 0.435 * pose.zoom
+        origin = CGPoint(x: size.width / 2, y: size.height * 0.475)
     }
 
-    func tile(_ tile: PuzzleMesh.Tile, rotation: simd_quatd?) -> ProjectedTile? {
-        let facing = simd_dot(rotation?.act(tile.normal) ?? tile.normal, front)
-        guard facing > 0.001 else { return nil }
-        let points = tile.points.map { point in
-            let v = rotation?.act(point) ?? point
-            return CGPoint(x: origin.x + simd_dot(v, right) * scale, y: origin.y + simd_dot(v, down) * scale)
+    func screen(_ v: Vec) -> CGPoint {
+        let k = scale * lens / (lens - simd_dot(v, front))
+        return CGPoint(x: origin.x + simd_dot(v, right) * k, y: origin.y + simd_dot(v, down) * k)
+    }
+
+    func project(_ tile: PuzzleMesh.Tile, transform: RigidTransform? = nil) -> ProjectedTile? {
+        let position = transform?.point(tile.center) ?? tile.center
+        let normal = transform?.rotation.act(tile.normal) ?? tile.normal
+        let camera = simd_dot(normal, front) * lens
+        let distance = camera - simd_dot(normal, position)
+        guard distance > lens * 0.001 else { return nil }
+        let points = tile.points.map { screen(transform?.point($0) ?? $0) }
+        let light = min(1.13, max(0.47, 0.78 + 0.15 * simd_dot(normal, front) - 0.19 * simd_dot(normal, down) - 0.12 * simd_dot(normal, right)))
+        let plane = Vec(camera, simd_dot(normal, right), simd_dot(normal, down))
+        return ProjectedTile(tile: tile, points: points, center: screen(position), light: light, depth: simd_dot(position, front),
+                             distance: distance, plane: plane, path: polygon(points))
+    }
+
+    func visible(_ mesh: PuzzleMesh, motion: TurnMotion?, progress: Double) -> [ProjectedTile] {
+        var projected: [ProjectedTile]
+        if !mesh.drives.isEmpty {
+            let groups = mesh.drives.map { $0.transform(progress) }
+            projected = mesh.tiles.compactMap { tile in
+                project(tile, transform: groups.indices.contains(tile.group) ? groups[tile.group] : nil)
+            }
+        } else if let motion, let axis = motion.axis.map(vectors)?.first, let angle = motion.angle,
+                  let low = motion.low, let high = motion.high, progress > 0 {
+            let rotate = RigidTransform(rotation: simd_quatd(angle: angle * progress, axis: axis))
+            projected = mesh.tiles.compactMap { tile in
+                project(tile, transform: (low...high).contains(simd_dot(tile.anchor, axis)) ? rotate : nil)
+            }
+            for (i, cut) in (motion.cuts ?? []).enumerated() where !cut.isEmpty && !mesh.hasAnchors {
+                let points = vectors(cut), normal = i == 0 ? axis : -axis
+                let cutColor = rgb(0x394859)
+                if let fixed = project(.init(-1, points, normal, fill: cutColor)) { projected.append(fixed) }
+                if let moving = project(.init(-1, points, -normal, fill: cutColor), transform: rotate) { projected.append(moving) }
+            }
+        } else {
+            projected = mesh.tiles.compactMap { project($0) }
         }
-        return ProjectedTile(id: tile.id, points: points, facing: facing, depth: simd_dot(rotation?.act(tile.center) ?? tile.center, front))
+        return surfaceOrder(projected, origin: origin, scale: scale)
     }
 }
 
-private let darkInk = Color(red: 0.12, green: 0.16, blue: 0.19)
+private let darkInk = rgb(0x1f2930)
 private let letterColors: [UInt8: Color] = [85:rgb(0xf7f4e5), 82:rgb(0xe45449), 70:rgb(0x46b68b),
     68:rgb(0xf6cb46), 76:rgb(0xf6a350), 66:rgb(0x5688d4)]
-private let sideColors = [rgb(0x3588b1), rgb(0xc9574b), rgb(0x3d9f83), rgb(0xec9a4d)]
-private let gearTeeth = [8,5,8,5,5,8,5,8]
-private let gearCorners = ["URF", "UFL", "ULB", "UBR", "DFR", "DLF", "DBL", "DRB"]
-private let pieceNames = Array("ABCDEFGHabcdefgh")
-private let faceRight = [Vec(1,0,0), Vec(0,0,-1), Vec(1,0,0), Vec(1,0,0), Vec(0,0,1), Vec(-1,0,0)]
-private let faceDown = [Vec(0,0,1), Vec(0,-1,0), Vec(0,-1,0), Vec(0,0,-1), Vec(0,-1,0), Vec(0,-1,0)]
-private let netOffsets = [(1,0),(2,1),(1,1),(1,2),(0,1),(3,1)]
 private let pictureArt: [Path] = [
     artwork([[CGPoint(x:0,y:76),CGPoint(x:64,y:10),CGPoint(x:100,y:48),CGPoint(x:146,y:0),CGPoint(x:240,y:92),CGPoint(x:300,y:28)],
              [CGPoint(x:0,y:221),CGPoint(x:96,y:114),CGPoint(x:152,y:173),CGPoint(x:202,y:118),CGPoint(x:300,y:213)]]),
@@ -143,22 +330,6 @@ private func hexColor(_ text: String) -> Color {
     rgb(UInt64(text.trimmingCharacters(in: CharacterSet(charactersIn:"#")), radix:16) ?? 0xb2bec5)
 }
 
-private func point(_ center: CGPoint, _ radius: Double, _ angle: Double) -> CGPoint {
-    CGPoint(x: center.x + radius * sin(angle), y: center.y - radius * cos(angle))
-}
-
-private func line(_ a: CGPoint, _ b: CGPoint) -> Path {
-    Path { $0.move(to:a); $0.addLine(to:b) }
-}
-
-private func posePoints(_ size: CGSize, _ polygons: [[CGPoint]]) -> [[CGPoint]] {
-    let points = polygons.flatMap { $0 }
-    guard let left = points.map(\.x).min(), let right = points.map(\.x).max(),
-          let top = points.map(\.y).min(), let bottom = points.map(\.y).max(), right > left, bottom > top else { return [] }
-    let k = min((size.width - 20) / (right - left), (size.height - 20) / (bottom - top))
-    return polygons.map { $0.map { CGPoint(x: size.width/2 + ($0.x-(left+right)/2)*k, y: size.height/2 + ($0.y-(top+bottom)/2)*k) } }
-}
-
 struct PuzzleBoard: View {
     let puzzle: Puzzle
     let definition: PuzzleDefinition
@@ -169,115 +340,136 @@ struct PuzzleBoard: View {
     var face: Int? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var pose = Pose()
+    @State private var selection: Int?
     @GestureState private var drag: CGSize = .zero
     @GestureState private var magnification: Double = 1
 
-    private var canOrbit: Bool { edit == nil && definition.scene != nil }
+    private var home: Pose {
+        if let face, let normal = definition.scene?.focus(face) {
+            return Pose(yaw: atan2(normal.x, normal.z), pitch: min(1.54, max(-1.54, asin(normal.y))), zoom: 1.16)
+        }
+        switch puzzle.id {
+        case "clock": return Pose(yaw:0.38, pitch:0.28, zoom:0.94)
+        case "sq1": return Pose(yaw:0.52, pitch:0.48, zoom:0.94)
+        case "gearshift": return Pose(yaw:0.65, pitch:0.47, zoom:0.88)
+        default: return Pose()
+        }
+    }
 
     var body: some View {
         let until = board.turns.last?.end
         GeometryReader { geometry in
-            let size = geometry.size
             let view = pose.shifted(drag)
-            let camera = Pose(yaw: view.yaw, pitch: view.pitch, zoom: max(0.65, min(2.6, view.zoom * magnification)))
-            let canvas = TimelineView(.animation(paused: reduceMotion || until == nil)) { clock in
+            let camera = Pose(yaw: view.yaw, pitch: view.pitch, zoom: zoom(view.zoom * magnification))
+            TimelineView(.animation(paused: reduceMotion || until == nil)) { clock in
                 let frame = reduceMotion ? nil : board.turns.first(where: { $0.end > clock.date })
                 Canvas { context, size in
-                    if edit != nil, definition.scene != nil {
-                        drawNet(context, size, board.final)
-                    } else if let mesh = definition.scene {
-                        drawScene(context, size, mesh, camera, frame, frame?.progress(at: clock.date) ?? 1)
-                    } else {
-                        drawMechanism(context, size, frame, frame?.progress(at: clock.date) ?? 1)
+                    let state = frame?.before ?? board.final
+                    if let mesh = frame?.motion.rig ?? state.mesh ?? definition.scene {
+                        draw(context, size, mesh, state, camera, frame?.motion, frame?.progress(at: clock.date) ?? 1)
                     }
                 }
             }
-            canvas
-                .contentShape(Rectangle())
-                .gesture(SpatialTapGesture().onEnded { tap in
-                    if edit != nil { edit?(cell(at: tap.location, size: size) ?? -1) }
-                    else if turn != nil, let mesh = board.final.mirror ?? definition.scene, until == nil {
-                        let projection = Projection(camera, size)
-                        let visible = mesh.tiles.compactMap { projection.tile($0, rotation:nil) }.sorted { $0.depth > $1.depth }
-                        if let tile = visible.first(where: { $0.path.contains(tap.location) }), !mesh.touch[tile.id].isEmpty {
-                            turn?(mesh.touch[tile.id])
-                        }
-                    }
-                })
-                .gesture(DragGesture(minimumDistance: 8).updating($drag) { value, translation, _ in
-                    if canOrbit { translation = value.translation }
-                }.onEnded { value in
-                    if canOrbit { pose = pose.shifted(value.translation) }
-                }, including: canOrbit ? .all : .subviews)
-                .simultaneousGesture(MagnifyGesture().updating($magnification) { value, scale, _ in
-                    if canOrbit { scale = value.magnification }
-                }.onEnded { value in
-                    if canOrbit { pose.zoom = max(0.65, min(2.6, pose.zoom * value.magnification)) }
-                })
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 8).updating($drag) { value, translation, _ in
+                translation = value.translation
+            }.onEnded { value in
+                pose = pose.shifted(value.translation)
+            })
+            .simultaneousGesture(SpatialTapGesture().onEnded { tap in
+                if reduceMotion || (until ?? .distantPast) <= Date() { pick(at: tap.location, size: geometry.size, pose: camera) }
+            })
+            .simultaneousGesture(MagnifyGesture().updating($magnification) { value, scale, _ in
+                scale = value.magnification
+            }.onEnded { value in
+                pose.zoom = zoom(pose.zoom * value.magnification)
+            })
         }
-        .frame(height: canOrbit ? 305 : 238)
-        .background(.fill.tertiary, in: RoundedRectangle(cornerRadius: 28))
+        .frame(height: edit == nil ? 305 : 278)
+        .background(LinearGradient(colors: [rgb(0x263a4c), rgb(0x101b29)], startPoint: .topLeading, endPoint: .bottomTrailing))
+        .clipShape(.rect(cornerRadius: 28))
         .overlay(alignment: .bottomTrailing) {
-            if canOrbit {
-                Button { pose = Pose() } label: {
-                    Image(systemName: "viewfinder").frame(minWidth: 44, minHeight: 44)
+            GlassEffectContainer(spacing: 5) {
+                HStack(spacing: 5) {
+                    viewButton("minus", label: "缩小视图") { pose.zoom = zoom(pose.zoom / 1.4) }
+                    viewButton("plus", label: "放大视图") { pose.zoom = zoom(pose.zoom * 1.4) }
+                    viewButton("viewfinder", label: "复位视图") { pose = home }
                 }
-                .buttonStyle(.glass)
-                .accessibilityLabel("复位视图")
-                .padding(8)
-            }
+            }.padding(8)
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(puzzle.name + (edit == nil ? "互动视图" : "局面录入图"))
+        .accessibilityLabel(puzzle.name + (edit == nil ? "立体互动视图" : "立体局面录入"))
         .task(id: until) {
             guard let until else { return }
             do { try await Task.sleep(for: .seconds(max(0, until.timeIntervalSinceNow))) }
             catch { return }
             if board.turns.last?.end == until { board.turns.removeAll() }
         }
-        .onChange(of: puzzle.id) { pose = Pose() }
+        .onChange(of: puzzle.id, initial: true) { pose = home; selection = nil }
+        .onChange(of: face) { pose = home; selection = nil }
+    }
+
+    private func viewButton(_ image: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: image).frame(minWidth: 34, minHeight: 34)
+        }.buttonStyle(.glass).buttonBorderShape(.circle).accessibilityLabel(label)
+    }
+
+    private func zoom(_ value: Double) -> Double { min(4, max(0.65, value)) }
+
+    private func pick(at point: CGPoint, size: CGSize, pose: Pose) {
+        guard edit != nil || turn != nil, let mesh = board.final.mesh ?? definition.scene else { return }
+        let visible = Projection(pose, size).visible(mesh, motion: nil, progress: 1)
+        guard let hit = visible.reversed().first(where: { item in
+            (edit != nil ? item.tile.pick >= 0 : !item.tile.move.isEmpty) && item.path.contains(point)
+        }) else { return }
+        if let edit { selection = hit.tile.pick; edit(hit.tile.pick) }
+        else if !hit.tile.move.isEmpty { turn?(hit.tile.move) }
     }
 
     private func color(_ code: UInt8, colors: [Color]) -> Color {
-        if puzzle.id == "mirror" { return rgb(0xbfcbd1) }
-        if puzzle.id == "pyram", code == 76 { return rgb(0x5688d4) }
-        if puzzle.id.hasPrefix("pg-"), code >= 65, colors.indices.contains(Int(code) - 65) { return colors[Int(code) - 65] }
-        return letterColors[code] ?? .gray
+        if puzzle.id == "mirror" { return rgb(0xc6cfd5) }
+        if puzzle.id == "pyram" && code == 76 { return rgb(0x537fcd) }
+        let index = Int(code) - 65
+        if colors.indices.contains(index) { return colors[index] }
+        return letterColors[code] ?? rgb(0xbfc9d0)
     }
 
-    private func drawScene(_ context: GraphicsContext, _ size: CGSize, _ geometry: PuzzleMesh, _ pose: Pose, _ frame: BoardTurn?, _ progress: Double) {
-        let projection = Projection(pose,size)
-        let state = frame?.before ?? board.final
-        let mesh = state.mirror ?? geometry
+    private func draw(_ context: GraphicsContext, _ size: CGSize, _ mesh: PuzzleMesh, _ state: BoardState,
+                      _ pose: Pose, _ motion: TurnMotion?, _ progress: Double) {
+        let projection = Projection(pose, size)
         let colors = (definition.palette ?? []).map(hexColor)
-        var drawn: [ProjectedTile] = []
-        if let motion = frame?.motion, let axis = motion.axis.map(vectors)?.first,
-           let angle = motion.angle, let low = motion.low, let high = motion.high, progress > 0 {
-            let rotation = simd_quatd(angle: angle*progress, axis: simd_normalize(axis))
-            for tile in mesh.tiles {
-                let height = simd_dot(tile.anchor,axis)
-                if let projected = projection.tile(tile, rotation: (low...high).contains(height) ? rotation : nil) { drawn.append(projected) }
+        let d = projection.scale
+        let floor = CGPoint(x: projection.origin.x, y: projection.origin.y + d * 0.77)
+        var shade = context
+        shade.translateBy(x: floor.x, y: floor.y)
+        shade.scaleBy(x: 1, y: 0.29)
+        shade.fill(Path(ellipseIn: CGRect(x: -d, y: -d, width: 2 * d, height: 2 * d)),
+                   with: .radialGradient(Gradient(colors: [.black.opacity(0.62), .clear]), center: .zero, startRadius: 0, endRadius: d * 0.82))
+
+        let detailed = mesh.kind == nil && mesh.plates < 2200
+        for visible in projection.visible(mesh, motion: motion, progress: progress) {
+            let tile = visible.tile
+            let fixed = tile.fill != nil
+            guard fixed || state.codes.indices.contains(tile.id) else { continue }
+            let color = tile.fill ?? self.color(state.codes[tile.id], colors: colors)
+            var points = visible.points
+            var outline = visible.path
+            if detailed && !fixed {
+                context.fill(outline, with: .color(rgb(0x273344)))
+                let center = visible.center
+                points = points.map { CGPoint(x: center.x + 0.86 * ($0.x - center.x), y: center.y + 0.86 * ($0.y - center.y)) }
+                outline = polygon(points)
             }
-            for (i, cut) in (motion.cuts ?? []).enumerated() where !cut.isEmpty && state.mirror == nil {
-                let points = vectors(cut), normal = i == 0 ? axis : -axis
-                if let fixed = projection.tile(.init(-1, points, normal), rotation:nil) { drawn.append(fixed) }
-                if let moving = projection.tile(.init(-1, points, -normal), rotation:rotation) { drawn.append(moving) }
+            context.fill(outline, with: .color(color))
+            if visible.light < 1 { context.fill(outline, with: .color(.black.opacity(1 - visible.light))) }
+            else { context.fill(outline, with: .color(.white.opacity((visible.light - 1) * 0.20))) }
+            let edge: Color = fixed ? darkInk.opacity(0.35) : detailed ? .white.opacity(0.36) : rgb(0x283446)
+            context.stroke(outline, with: .color(edge), style: StrokeStyle(lineWidth: fixed ? 0.35 : detailed ? 0.82 : 0.61, lineJoin: .round))
+            if !fixed { adorn(context, tile.id, points, state) }
+            if edit != nil, tile.pick >= 0, tile.pick == selection {
+                context.stroke(outline, with: .color(.white), lineWidth: 2)
             }
-        } else {
-            drawn = mesh.tiles.compactMap { projection.tile($0, rotation:nil) }
-        }
-        drawn.sort { $0.depth < $1.depth }
-        let width: Double = mesh.tiles.count > 2100 ? 0.5 : mesh.tiles.count > 250 ? 0.8 : 2.0
-        for tile in drawn {
-            let path = tile.path
-            guard tile.id >= 0, state.codes.indices.contains(tile.id) else {
-                context.fill(path, with:.color(state.mirror == nil ? darkInk : rgb(0x777e86)))
-                continue
-            }
-            context.fill(path, with:.color(color(state.codes[tile.id], colors:colors)))
-            context.fill(path, with:.color(.black.opacity(max(0, (1 - tile.facing)*0.20))))
-            context.stroke(path, with:.color(darkInk), style:StrokeStyle(lineWidth: width, lineJoin:.round))
-            adorn(context, tile.id, tile.points, state)
         }
     }
 
@@ -310,156 +502,5 @@ struct PuzzleBoard: View {
             ink.stroke(arrow, with:.color(darkInk), style:StrokeStyle(lineWidth:1.7, lineCap:.round, lineJoin:.round))
             ink.draw(Text(String(source % 9 + 1)).font(.system(size:8, weight:.semibold, design:.monospaced)).foregroundStyle(darkInk), at:at(0.5,0.87))
         }
-    }
-
-    private func net(_ size: CGSize) -> [[CGPoint]] {
-        let polygons: [[CGPoint]]
-        if let source = definition.polygons {
-            polygons = source.map { p in stride(from:0,to:p.count,by:2).map { CGPoint(x:p[$0], y:p[$0+1]) } }
-        } else if let mirror = board.final.mirror {
-            polygons = mirror.tiles.prefix(54).map { tile in
-                let face = tile.id / 9, (x,y) = netOffsets[face]
-                return tile.points.map { point in
-                    CGPoint(x:Double(x)*1.25 + simd_dot(point,faceRight[face]),y:Double(y)*1.25 + simd_dot(point,faceDown[face]))
-                }
-            }
-        } else if puzzle.id == "pyram" {
-            polygons = (0..<4).flatMap { face in
-                let x = Double(face % 2) * 3.35, y = Double(face / 2) * 2.85
-                return (0..<3).flatMap { row in
-                    (0...row*2).map { column in
-                        let l = x + 1 + Double(column - row) / 2, t = y + Double(row) * 0.866
-                        return column % 2 == 0 ? [CGPoint(x:l+0.5,y:t),CGPoint(x:l+1,y:t+0.866),CGPoint(x:l,y:t+0.866)] :
-                            [CGPoint(x:l,y:t),CGPoint(x:l+1,y:t),CGPoint(x:l+0.5,y:t+0.866)]
-                    }
-                }
-            }
-        } else {
-            let order = definition.size == 4 ? 2 : 3
-            polygons = netOffsets.flatMap { x,y in
-                (0..<order*order).map { index in
-                    let col = Double(x*order + index%order) + Double(x)*0.09
-                    let row = Double(y*order + index/order) + Double(y)*0.09
-                    return [CGPoint(x:col,y:row),CGPoint(x:col+1,y:row),CGPoint(x:col+1,y:row+1),CGPoint(x:col,y:row+1)]
-                }
-            }
-        }
-        return posePoints(size,polygons.enumerated().map { index, points in
-            if let face, definition.scene?.faceOf[index] != face { return [] }
-            return points
-        })
-    }
-
-    private func drawNet(_ context: GraphicsContext, _ size: CGSize, _ state: BoardState) {
-        let colors = (definition.palette ?? []).map(hexColor)
-        for (i, points) in net(size).enumerated() where state.codes.indices.contains(i) && !points.isEmpty {
-            let path = polygon(points)
-            context.fill(path, with:.color(color(state.codes[i], colors:colors)))
-            context.stroke(path, with:.color(darkInk), lineWidth:0.85)
-            adorn(context,i,points,state)
-        }
-    }
-
-    private func mechanismCenter(_ side: Int, _ size: CGSize) -> CGPoint {
-        CGPoint(x:size.width * (side == 0 ? 0.25 : 0.75), y:size.height / 2)
-    }
-
-    private func dial(_ i: Int, _ size: CGSize) -> CGRect {
-        let clock = puzzle.id == "clock"
-        let diameter = min(size.height - 38, size.width / 2 - 22)
-        let unit = clock ? diameter / 3 : min(size.height / 2, size.width / 4) * 0.84
-        let center: CGPoint
-        if clock {
-            let panel = mechanismCenter(i/9,size)
-            center = CGPoint(x:panel.x + Double(i%3 - 1)*unit, y:panel.y + Double(i%9/3 - 1)*unit)
-        } else {
-            center = CGPoint(x:size.width/4*(Double(i%4)+0.5), y:size.height/2*(Double(i/4)+0.5) - 7)
-        }
-        return CGRect(x:center.x-unit*0.46,y:center.y-unit*0.46,width:unit*0.92,height:unit*0.92)
-    }
-
-    private func squareSlot(_ i: Int, _ size: CGSize, _ angle: Double = 0) -> [CGPoint] {
-        let center = mechanismCenter(i/12,size), radius = min(size.width * 0.215, size.height * 0.39)
-        let start = Double(i%12)*Double.pi/6 + .pi + angle
-        return [center] + (0...5).map { point(center,radius,start + Double($0) * .pi / 30) }
-    }
-
-    private func drawMechanism(_ context: GraphicsContext, _ size: CGSize, _ frame: BoardTurn?, _ progress: Double) {
-        let flip = frame?.motion.flip == true
-        let state = (flip && progress >= 0.5 ? frame?.after : frame?.before) ?? board.final
-        let deltas = frame?.motion.deltas ?? []
-        let width = abs(cos(progress * .pi))
-        if puzzle.id == "sq1" {
-            for i in 0..<min(24,state.codes.count) {
-                let side = i/12, piece = Int(state.codes[i])-65
-                guard pieceNames.indices.contains(piece) else { continue }
-                let angle = deltas.indices.contains(side) ? deltas[side]*progress * .pi/6 : 0
-                let points = squareSlot(i,size,angle), path = polygon(points), center = points[0]
-                var ink = context
-                if flip, side == 0 ? i%12 >= 6 : i%12 < 6 {
-                    ink.translateBy(x:center.x,y:0); ink.scaleBy(x:width,y:1); ink.translateBy(x:-center.x,y:0)
-                }
-                ink.fill(path, with:.color(piece%8<4 ? rgb(0xf4efe5) : rgb(0xeecd61)))
-                ink.stroke(path, with:.color(darkInk.opacity(0.5)),lineWidth:1)
-                let geometricSide = piece%8 >= 4 ? ((3-piece%4)+4)%4 : piece%4
-                let edge = Path { $0.move(to:points[1]); $0.addLines(Array(points.dropFirst(2))) }
-                ink.stroke(edge, with:.color(sideColors[geometricSide]),lineWidth:3.5)
-                let label = point(center, min(size.width*0.14,61), Double(i%12)*Double.pi/6 + .pi*13/12 + angle)
-                ink.draw(Text(String(pieceNames[piece])).font(.caption.monospaced()).foregroundStyle(darkInk), at:label)
-            }
-            if state.codes.count > 24 {
-                context.draw(Text(state.codes[24] == 65 ? "腰层 · 正向" : "腰层 · 翻转").font(.caption).foregroundStyle(.secondary), at:CGPoint(x:size.width/2,y:size.height-20))
-            }
-        } else {
-            let clock = puzzle.id == "clock"
-            for i in 0..<min(state.codes.count,clock ? 18 : 8) {
-                let rect = dial(i,size), center = CGPoint(x:rect.midX,y:rect.midY), radius = rect.width/2
-                var ink = context
-                if flip {
-                    let panel = mechanismCenter(i/9,size)
-                    ink.translateBy(x:panel.x,y:0); ink.scaleBy(x:width,y:1); ink.translateBy(x:-panel.x,y:0)
-                }
-                let steps = clock ? 12 : gearTeeth[i]
-                let n = Int(state.codes[i]) - (clock ? 65 : 48)
-                let ticks = Double(n) + (deltas.indices.contains(i) ? deltas[i]*progress : 0)
-                let angle = ticks * Double.pi * 2 / Double(steps)
-                let dial: Path
-                if clock {
-                    dial = Path(ellipseIn:rect)
-                } else {
-                    let spacing = Double.pi / Double(steps * 2)
-                    let points: [CGPoint] = (0..<(steps * 4)).map { k in
-                        let tip: CGFloat = k % 4 == 1 || k % 4 == 2 ? 1 : 0.78
-                        let length = Double(radius * tip)
-                        let bearing = angle + Double(k) * spacing
-                        return point(center,length,bearing)
-                    }
-                    dial = polygon(points)
-                }
-                ink.fill(dial, with:.color(clock ? (i<9 ? rgb(0xecf6f1) : rgb(0xd9e7ed)) : (steps==8 ? rgb(0xb9d3e3) : rgb(0xe8d29e))))
-                ink.stroke(dial,with:.color(darkInk),lineWidth:1)
-                if clock {
-                    for tick in 0..<12 {
-                        let t = Double(tick)*Double.pi/6
-                        ink.stroke(line(point(center,radius*0.8,t), point(center,radius*0.68,t)),with:.color(darkInk),lineWidth:1)
-                    }
-                }
-                ink.stroke(line(center,point(center,radius*0.66,angle)),with:.color(rgb(0xb5413a)),style:StrokeStyle(lineWidth:2.3,lineCap:.round))
-                let caption = clock ? String(n == 0 ? 12 : n) : gearCorners[i] + " · " + String(n)
-                let anchor = CGPoint(x:center.x,y:center.y + radius*(clock ? 0.42 : 1.25))
-                ink.draw(Text(caption).font(.caption2.monospacedDigit()).foregroundStyle(clock ? darkInk : .primary),at:anchor)
-            }
-        }
-    }
-
-    private func cell(at point: CGPoint, size: CGSize) -> Int? {
-        if puzzle.id == "sq1" {
-            if point.y >= size.height-38 { return 24 }
-            return (0..<24).first { polygon(squareSlot($0,size)).contains(point) }
-        }
-        if puzzle.id == "gearshift" || puzzle.id == "clock" {
-            return (0..<(puzzle.id == "clock" ? 18 : 8)).first { dial($0,size).contains(point) }
-        }
-        return net(size).firstIndex { !$0.isEmpty && polygon($0).contains(point) }
     }
 }
