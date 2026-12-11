@@ -1,22 +1,29 @@
 .turn-scene {
   position: relative;
   margin: 10px 0;
+  overflow: hidden;
   border-radius: 20px;
-  background: radial-gradient(ellipse at 48% 43%, var(--md-sys-color-surface), var(--md-sys-color-surface-container));
+  background: radial-gradient(ellipse at 46% 35%, #3b5669 0%, #223748 48%, #172634 100%);
 }
 .turn-scene-canvas {
   display: block;
   width: 100%;
-  height: clamp(220px, 48vw, 420px);
+  height: clamp(252px, 51vw, 434px);
   border-radius: inherit;
   touch-action: none;
   cursor: grab;
 }
+.turn-scene-canvas:focus-visible { outline: 3px solid #c3ebff; outline-offset: -3px; }
 .turn-scene-canvas:active { cursor: grabbing; }
 .turn-scene-tools {
   position: absolute;
-  inset: auto 8px 6px auto;
+  inset: auto 9px 7px auto;
   display: flex;
   align-items: center;
+  gap: 4px;
+  color: #e5f2f8;
+  --md-sys-color-on-surface-variant: #d5e5f2;
+  --md-sys-color-outline: #7591a7;
 }
 .turn-scene-tools span { font-size: 21px; font-weight: 550; }
+.turn-scene .visually-hidden { position:absolute; width:1px; height:1px; padding:0; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }

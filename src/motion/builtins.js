@@ -85,5 +85,8 @@ export function mirrorMesh(state, dimensions = MIRROR_DIMENSIONS) {
     normals: cube.normals,
     faceOf: faces.map(f => f.faceIndex),
     touch: [...cube.touch, ...mirrorInternals.map(()=>'')],
+    motions: cube.motions,
+    fills: faces.map((_,i)=>i<54 ? null : '#697b8c'),
+    picks: faces.map((_,i)=>i<54 ? i : -1),
   };
 }

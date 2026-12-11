@@ -1,10 +1,10 @@
 import React, {useEffect,useRef,useState} from 'react';
-import {Button, Card, ColorPalette, Sticker, Segments, Select} from '../ui.jsx';
+import {Button, Card, ColorPalette, Segments, Select} from '../ui.jsx';
 import {formatTime} from '../records.js';
 import {getPuzzle} from './index.js';
 import {inverse} from './common.js';
 import {Model,colorNames,palette} from './Model.jsx';
-import {useReplayTurn} from '../motion/useTurnAnimation.js';
+import {rearrange,useReplayTurn} from '../motion/useTurnAnimation.js';
 import './puzzles.css';
 
 const faceNames={U:'上',R:'右',F:'前',D:'底',L:'左',B:'后'};
@@ -12,7 +12,7 @@ const run=(puzzle,state,moves)=>moves.reduce(puzzle.apply,state);
 function newRound(puzzle) {
   let moves,state;
   do { moves=puzzle.scramble();state=run(puzzle,puzzle.solved,moves); } while(puzzle.isSolved(state));
-  return {state,moves,history:[],ranked:true};
+  return {state,moves,history:[],ranked:true,known:true};
 }
 function Time({start}) {
   const [now,setNow]=useState(0);
@@ -25,24 +25,12 @@ function Time({start}) {
   return <span className="mono">{formatTime(start===null?0:Math.max(0,now-start))}</span>;
 }
 function Editor({puzzle,state,color,paint}) {
-  const size=puzzle.definition.faceSize;
-  const isPyramid=puzzle.id==='pyram';
-  const colors=palette(puzzle.id),names=colorNames(puzzle.id);
-  return <div className={'puzzle-net '+(isPyramid?'puzzle-net-pyramid':'puzzle-net-pocket')}>{puzzle.faces.map((face,f)=>
-    <div className={'puzzle-net-face netpos-'+face} key={face}>
-      <span className="net-face-title">{faceNames[face]} {face}</span>
-      <div className="puzzle-tiles">{Array.from({length:size},(_,i)=>{
-        const idx=f*size+i, row=Math.floor(Math.sqrt(i)), col=i-row*row;
-        const style={backgroundColor:colors[state[idx]]};
-        if(isPyramid) {
-          style.left=((2-row+col)*100/6)+'%';
-          style.top=(row*100/3)+'%';
-        }
-        return <Sticker key={i} className={'color-tile '+(isPyramid && col%2?'point-down':'point-up')}
-          aria-label={face+' 面第 '+(i+1)+' 格，'+names[state[idx]]} style={style}
-          onClick={()=>paint(idx,color)}><span>{state[idx]}</span></Sticker>;
-      })}</div>
-    </div>)}</div>;
+  const [focus,setFocus]=useState('-1');
+  return <>
+    <Select aria-label="录入视角" value={focus} onValueChange={setFocus}
+      items={[{value:'-1',label:'立体全览'},...puzzle.faces.map((f,i)=>({value:String(i),label:faceNames[f]+'面 '+f}))]}/>
+    <Model puzzle={puzzle} state={state} focus={Number(focus)} onPick={i=>paint(i,color)}/>
+  </>;
 }
 function Replay({puzzle,start,moves,label}) {
   const [step,setStep]=useState(0),[playing,setPlaying]=useState(false);
@@ -109,7 +97,7 @@ function Solver({puzzle,practiceState}) {
   return <div className="work-grid puzzle-workbench">
     <Card className="panel"><div className="section-top"><h2>{puzzle.id==='222'?'六面录入':'四面录入'}</h2>
       <Segments aria-label="选择录入局面" options={[{value:'A',label:'起点 A'},{value:'B',label:'目标 B'}]} value={side} onValueChange={setSide}/></div>
-      <p className="hint">{puzzle.id==='222'?'保持白上、绿前、红右的参考方向，两次录入使用同一握法。':'正视绿面，上尖朝上。绿、红、蓝面朝上的尖都是 U；底面展开图朝上的尖是 B。'}</p>
+      <p className="hint">{puzzle.id==='222'?'保持白上、绿前、红右的参考方向，两次录入使用同一握法。':'正视绿面，上尖朝上。绿、红、蓝面朝上的尖都是 U；转到背面或底面即可录入。'}</p>
       <ColorPalette value={color} onValueChange={setColor} options={puzzle.faces.map(f=>({
         value:f,label:names[f],color:colors[f],count:[...state].filter(c=>c===f).length,
       }))}/>
@@ -130,8 +118,13 @@ function Workbench({id,tab,onRecord,player,onNavigate}) {
   const [start,setStart]=useState(null),[message,setMessage]=useState('');
   const clock=useRef(null);
   function reset(board) {clock.current=null;setStart(null);setMessage('');setRound(board);}
+  function resetPuzzle(shuffle) {
+    const next=shuffle?newRound(puzzle):{state:puzzle.solved,moves:[],history:[],ranked:false,known:true};
+    const reverse=round.known?inverse([...round.moves,...round.history]):null;
+    reset({...next,transition:rearrange(round.state,puzzle.solved,reverse,next.moves,puzzle.apply)});
+  }
   function practice(state) {
-    reset({state,moves:[],history:[],ranked:false});if(onNavigate)onNavigate('play',id);else location.hash='play/'+id;
+    reset({state,moves:[],history:[],ranked:false,known:puzzle.isSolved(state)});if(onNavigate)onNavigate('play',id);else location.hash='play/'+id;
   }
   function turn(move) {
     const next=puzzle.apply(round.state,move),now=performance.now();
@@ -158,13 +151,13 @@ function Workbench({id,tab,onRecord,player,onNavigate}) {
     </Card>
     <Card className="panel"><h2>转动与打乱</h2><p className="hint">{puzzle.id==='222'?'正视对应面判断转向。带撇号逆转，2 表示半圈。':'从对应顶点向内看，大写转整层，小写转尖顶。带撇号逆转 120°。'}</p>
       <div className="puzzle-controls">{puzzle.moveNames.map(m=><Button key={m} aria-label={'转动 '+m} onClick={()=>turn(m)}>{m}</Button>)}</div>
-      <div className="inline-controls"><Button className="primary" onClick={()=>reset(newRound(puzzle))}>重新打乱</Button>
+      <div className="inline-controls"><Button className="primary" onClick={()=>resetPuzzle(true)}>重新打乱</Button>
         <Button disabled={!round.history.length} onClick={()=>{
           const hist=round.history.slice(),move=hist.pop();
           const back=inverse([move])[0], next=puzzle.apply(round.state,back);
           reset({...round,state:next,history:hist,ranked:false,transition:{from:round.state,to:next,move:back}});
         }}>撤销</Button>
-        <Button onClick={()=>practice(puzzle.solved)}>从复原态练习</Button></div>
+        <Button onClick={()=>resetPuzzle(false)}>从复原态练习</Button></div>
       {round.moves.length>0&&<p className="puzzle-formula"><strong>本局打乱</strong>　{round.moves.join(' ')}</p>}
       {round.history.length>0&&<p className="puzzle-formula"><strong>已转 {round.history.length} 步</strong>　{round.history.join(' ')}</p>}
     </Card>

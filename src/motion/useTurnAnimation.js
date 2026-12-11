@@ -1,5 +1,19 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 
+export function turnSteps(state, moves, apply, fast = false) {
+  return moves.map(move => {
+    const from = state;
+    state = apply(from, move);
+    const long = typeof move === 'string' && (move.endsWith('2') || move === '/');
+    return {from, to: state, move, duration: fast ? long ? 155 : 115 : long ? 470 : 365};
+  });
+}
+
+export function rearrange(state, solved, reverse, mix, apply) {
+  const unwind = reverse ? turnSteps(state, reverse, apply, true) : [];
+  return {steps: [...unwind, ...turnSteps(solved, mix, apply, true)], replace: reverse === null};
+}
+
 export function useTurnAnimation(transition) {
   const pending = useRef([]), request = useRef(0), active = useRef(null);
   const previous = useRef(transition);
@@ -15,11 +29,13 @@ export function useTurnAnimation(transition) {
       active.current = null;
       setFrame(null);
     }
-    if (!transition || preference.matches || (Array.isArray(transition) && !transition.length)) {
+    const steps = transition?.steps ?? (Array.isArray(transition) ? transition : transition ? [transition] : []);
+    if (!steps.length || preference.matches) {
       clear();
       return;
     }
-    pending.current.push(...(Array.isArray(transition) ? transition : [transition]));
+    if (transition.replace) clear();
+    pending.current.push(...steps);
     function tick(now) {
       if (!active.current) {
         const next = pending.current.shift();
@@ -30,8 +46,9 @@ export function useTurnAnimation(transition) {
         }
         active.current = {...next, start: now};
       }
-      const {start, duration = 240, ...turn} = active.current;
-      const time = Math.min(1, (now - start) / Math.max(80, duration / (1 + pending.current.length * .32)));
+      const {start, duration = 365, ...turn} = active.current;
+      const timeline = duration<200 ? duration : Math.max(140,duration/(1+pending.current.length*.15));
+      const time = Math.min(1, (now - start) / timeline);
       setFrame({...turn, progress: time * time * (3 - 2 * time)});
       if (time === 1) active.current = null;
       request.current = requestAnimationFrame(tick);

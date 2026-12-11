@@ -9,7 +9,7 @@ export function palette(id) {
 export function colorNames(id) {
   return id==='222' ? {U:'白',R:'红',F:'绿',D:'黄',L:'橙',B:'蓝'} : {F:'绿',R:'红',L:'蓝',D:'黄'};
 }
-export function Model({puzzle, state, onTurn, transition}) {
+export function Model({puzzle, state, onTurn, transition, ...editor}) {
   return <PuzzleScene scene={builtinScenes[puzzle.id]} title={puzzle.title}
-    state={state} palette={palette(puzzle.id)} onTurn={onTurn} transition={transition}/>;
+    state={state} palette={palette(puzzle.id)} onTurn={onTurn} transition={transition} {...editor}/>;
 }

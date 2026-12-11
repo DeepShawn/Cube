@@ -1,11 +1,11 @@
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {Button,Card,Segments,Select} from '../ui.jsx';
 import {supportsBigCube} from './advanced-solvers.js';
-import Board from './Board.jsx';
 import PuzzleScene from '../motion/PuzzleScene.jsx';
 import CatalogCourse from './Course.jsx';
 import Replay from './Replay.jsx';
 import {apply,applyAll,scrambleModel,same,notation} from './engine.js';
+import {rearrange} from '../motion/useTurnAnimation.js';
 const opt=(value,label=value)=>({value,label});
 export default function CatalogWorkbench({model,row,tab,onRecord,player,onNavigate}){
   const specialized=!!model.stabilizer || !!model.colorChain || supportsBigCube(model);
@@ -48,7 +48,11 @@ export default function CatalogWorkbench({model,row,tab,onRecord,player,onNaviga
     const op=[name,delta*power], next=apply(model,state,op);
     setState(next);setTransition({from:state,to:next,move:op});setPosition(position+delta);setRanked(false);
   }
-  function reset(next,competition){setTransition(null);setState(applyAll(model,model.solved,next));setHistory(next);setPosition(next.length);setMix(next);setRanked(competition);started.current=null;}
+  function reset(next,competition){
+    const reverse=trace.slice().reverse().map(([name,power])=>[name,-power]);
+    setTransition(rearrange(state,model.solved,reverse,next,(s,op)=>apply(model,s,op)));
+    setState(applyAll(model,model.solved,next));setHistory(next);setPosition(next.length);setMix(next);setRanked(competition);started.current=null;
+  }
   function solve(){
     cancel();setError('');setSolution(null);setPlaying(false);setStep(0);setBusy(true);
     const w=import.meta.env.DEV?new Worker(new URL('./catalog-worker.js',import.meta.url),{type:'module'}):new Worker(new URL('./catalog-worker.js',import.meta.url));worker.current=w;
@@ -62,8 +66,10 @@ export default function CatalogWorkbench({model,row,tab,onRecord,player,onNaviga
     onSolve={()=>{cancel();setPlaying(false);setStep(0);setSolution(null);setError('');setSource({state,trace});setGoal({state:model.solved,trace:[]});setSide('A');if(onNavigate)onNavigate('solve',model.id);else location.hash='solve/'+model.id;}}/>;
   if(tab==='solve')return <div className="work-grid"><Card className="panel"><h2>手工录入</h2>
     <Segments options={[opt('A','起点 A'),opt('B','目标 B')]} value={side} onValueChange={setSide} aria-label="编辑局面"/>
-    <div className="inline-controls"><Select aria-label="涂色" value={color} onValueChange={setColor} items={model.faceNames.map((n,i)=>opt(String(i),'颜色 '+n))}/><span className="paint-sample" style={{background:model.palette[Number(color)]}}/><Select aria-label="放大面" value={face} onValueChange={setFace} items={[opt('-1','展开全部面'),...model.faceNames.map((n,i)=>opt(String(i),'放大 '+n))]}/></div>
-    <Board model={model} state={edit.state} face={Number(face)} paint={i=>{const c=edit.state.slice();c[i]=Number(color);assign({state:c,trace:null});}}/>
+    <div className="inline-controls"><Select aria-label="涂色" value={color} onValueChange={setColor} items={model.faceNames.map((n,i)=>opt(String(i),'颜色 '+n))}/><span className="paint-sample" style={{background:model.palette[Number(color)]}}/><Select aria-label="放大面" value={face} onValueChange={setFace} items={[opt('-1','立体全览'),...model.faceNames.map((n,i)=>opt(String(i),'放大 '+n))]}/></div>
+    <PuzzleScene scene={model.scene} state={edit.state} palette={model.palette} title={row.name} focus={Number(face)}
+      selectLabel={i=>model.faceNames[model.solved[i]]+' 面，当前颜色 '+model.faceNames[edit.state[i]]}
+      onPick={i=>{const c=edit.state.slice();c[i]=Number(color);assign({state:c,trace:null});}}/>
     <div className="inline-controls"><Button onClick={()=>assign({state,trace})}>载入练习局面</Button><Button onClick={()=>assign({state:model.solved,trace:[]})}>填为标准态</Button>{side==='B'&&<Button onClick={()=>assign(source)}>复制起点 A</Button>}</div>
     <p className="hint">{specialized?'本机可按块的位置和朝向构造解法。高阶公式可能较长，可跳至末步。':'手工局面可选择限时或持续搜索。较深局面可能需要很长时间，计算期间可随时取消。从练习载入的局面保留完整动作，可以直接生成路径。'}</p>
     {(!specialized||model.colorChain)&&<Select value={budget} aria-label="搜索时限" onValueChange={setBudget} items={[opt('4000','4 秒'),opt('20000','20 秒'),opt('90000','90 秒'),opt('0','持续搜索（可取消）')]}/>}

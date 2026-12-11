@@ -32,9 +32,10 @@ import SwiftUI
                     guard let lesson = lessons.first, let move = lesson.moves.first else { throw CubeError(message:puzzle.id + " missing tutorial") }
                     let next: String = try rules.read("turn",puzzle.id,[lesson.start,move])
                     let back: String = try rules.read("unturn",puzzle.id,[next,move])
-                    let motion: TurnMotion = try rules.read("motion",puzzle.id,[move])
-                    guard back == lesson.start,
-                          (definition.scene != nil && motion.axis?.count == 3) || motion.deltas != nil || motion.flip == true else {
+                    let motion: TurnMotion = try rules.read("motion",puzzle.id,[move,lesson.start])
+                    guard let mesh = definition.scene, back == lesson.start,
+                          (motion.axis?.count == 3 && (mesh.hasSolidSurfaces || motion.cuts?.isEmpty == false)) ||
+                          (mesh.hasSolidSurfaces && motion.rig?.hasPartMotion == true) else {
                         throw CubeError(message:puzzle.id + " invalid motion")
                     }
                 }
@@ -228,7 +229,7 @@ private struct PracticeView: View {
         VStack(alignment:.leading,spacing:12) {
             HStack {
                 ForEach(["UL","UR","DL","DR"],id:\.self) { pin in
-                    Button { if session.pins.contains(pin) { session.pins.remove(pin) } else { session.pins.insert(pin) } } label: {
+                    Button { session.togglePin(pin) } label: {
                         Label(pin,systemImage:session.pins.contains(pin) ? "circle.inset.filled" : "circle").font(.footnote.monospaced())
                     }.buttonStyle(.glass).accessibilityLabel(pin + "针").accessibilityValue(session.pins.contains(pin) ? "已顶起" : "已按下")
                 }
@@ -358,6 +359,14 @@ private struct SolverView: View {
     @State private var budget = 6000
     @State private var accessibleIndex = 1
 
+    private var viewNames: [String] {
+        switch session.puzzle.id {
+        case "clock": ["正面", "背面"]
+        case "sq1": ["上层", "下层"]
+        default: session.definition.faces
+        }
+    }
+
     var body: some View {
         Picker("录入局面", selection:Binding(get:{session.target},set:{session.setSide($0)})) {
             Text("起点 A").tag(false); Text("目标 B").tag(true)
@@ -370,10 +379,10 @@ private struct SolverView: View {
                     Text(session.puzzle.id == "mirror" ? face + " · " + value + " mm" : session.definition.labels?[index] ?? face).tag(index)
                 }
             }.pickerStyle(.menu)
-            if session.definition.scene != nil {
+            if session.puzzle.id != "gearshift" {
                 Picker("放大面",selection:$focused) {
-                    Text("全部面").tag(-1)
-                    ForEach(session.definition.faces.indices,id:\.self) { Text(session.definition.faces[$0]).tag($0) }
+                    Text("立体全览").tag(-1)
+                    ForEach(viewNames.indices,id:\.self) { Text(viewNames[$0]).tag($0) }
                 }.pickerStyle(.menu)
             }
         }

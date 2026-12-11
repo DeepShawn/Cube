@@ -61,6 +61,8 @@ Board* createBoard(Rules &rules){
         [&rules](const QString &state,const QVariantMap &dimensions){
             const auto json=QString::fromUtf8(QJsonDocument::fromVariant(dimensions).toJson(QJsonDocument::Compact));
             return rules.call("mirrorMesh","mirror",{state,dimensions.isEmpty()?QString():json}).toMap();
+        },[&rules](const QString &id,const QString &state,const QString &move,const QString &pins){
+            return rules.call("mechanism",id,{state,move,pins}).toMap();
         });
 }
 class PageScroll final : public md::MdScrollArea {
@@ -87,8 +89,8 @@ class Replay final : public QWidget {
     QLabel *status;
     QPushButton *back,*forward,*play;
     QTimer timer;
-    void refresh(const QVariantMap &motion={}){
-        board->showState(current,motion);
+    void refresh(const QVariantMap &motion={},bool redraw=true){
+        if(redraw)board->showState(current,motion);
         status->setText(QString("第 %1 / %2 步　%3").arg(at).arg(moves.size()).arg(at<moves.size()?"下一步 "+moves[at]:"已到末步"));
         back->setEnabled(at>0); forward->setEnabled(at<moves.size());
         if(at>=moves.size())timer.stop();
@@ -109,7 +111,15 @@ public:
         board=createBoard(rules);box->addWidget(board);status=label("");box->addWidget(status);
         auto *buttons=line(box);
         back=button(buttons,"上一步",[this]{timer.stop();step(-1);});
-        play=button(buttons,"播放",[this]{if(timer.isActive())timer.stop();else if(!moves.isEmpty()){if(at==moves.size()){at=0;current=first;}timer.start();}refresh();});
+        play=button(buttons,"播放",[this]{
+            bool restarted=false;
+            if(timer.isActive())timer.stop();
+            else if(!moves.isEmpty()){
+                if(at==moves.size()){at=0;current=first;restarted=true;}
+                timer.start();
+            }
+            refresh({},restarted);
+        });
         forward=button(buttons,"下一步",[this]{timer.stop();step(1);});
         auto *extras=line(box);auto *speed=new ChoiceField("播放速度");speed->addItems({"慢速","标准","快速"});speed->setCurrentIndex(1);extras->addWidget(speed);
         button(extras,"从此步跟练",[this]{timer.stop();if(!current.isEmpty()&&practice)practice(current);});
@@ -125,7 +135,7 @@ public:
         timer.stop();id=puzzle;at=0;moves=seq;first=current=state;last=goal;
         board->configure(id,def);refresh();
     }
-    void stop(){timer.stop();refresh();}
+    void stop(){timer.stop();refresh({},false);}
 };
 
 struct Result { QStringList moves; QString error; };
@@ -159,7 +169,7 @@ class Window final : public QWidget {
     int pos=0,revision=0;
     QVariantMap def;
     QVariantList lessons;
-    ChoiceField *catalog,*chapters,*colors,*targetChoice,*srMode,*budget;
+    ChoiceField *catalog,*chapters,*colors,*targetChoice,*editFocus,*srMode,*budget;
     md::MdTabs *tabs;
     md::MdStackedWidget *pages;
     md::MdTextField *player;
@@ -189,21 +199,31 @@ class Window final : public QWidget {
     QSettings db;
     QStringList timerMix;
     static QString key(QString raw){return raw.trimmed().isEmpty()?QStringLiteral("我"):raw.trimmed();}
-    void status(const QVariantMap &motion={}){
-        playBoard->showState(state,motion);
+    void status(const QVariantMap &motion={},bool redraw=true){
+        if(redraw)playBoard->showState(state,motion);
         playStatus->setText(QString("%1 · %2 步").arg(state==solved?"已复原":ranked?"计时练习":"自由练习").arg(pos));
         if(id=="band222"||id=="sq1")for(auto i=moveButtons.cbegin();i!=moveButtons.cend();++i)
             i.value()->setEnabled(rules.call("canTurn",id,{state,i.key()}).toBool());
     }
-    void practice(QString start,bool timed=false){
-        virtualTime.invalidate();ranked=timed;traceKnown=start==solved||timed;baseTrace=timed?mixed:QStringList{};state=start;trail={start};pos=0;history.clear();tabs->setCurrentIndex(0);status();
+    void practice(QString start,bool timed=false,bool redraw=true){
+        virtualTime.invalidate();ranked=timed;traceKnown=start==solved||timed;baseTrace=timed?mixed:QStringList{};state=start;trail={start};pos=0;history.clear();tabs->setCurrentIndex(0);status({},redraw);
     }
-    void turnPins(const QString &m){
-        if(id=="clock"&&m=="y2"){
-            QStringList raised;for(auto *pin:pins)if(pin->isChecked())raised<<pin->text();
-            const auto flipped=Rules::strings(rules.call("pins",id,{raised.join(',')}));
-            for(auto *pin:pins)pin->setChecked(flipped.contains(pin->text()));
+    QString clockPins() const {
+        QStringList raised;for(auto *pin:pins)if(pin->isChecked())raised<<pin->text();
+        return raised.join(',');
+    }
+    void showPins(const QString &raised){
+        const auto values=raised.split(',');
+        for(auto *pin:pins){const QSignalBlocker blocker(pin);pin->setChecked(values.contains(pin->text()));}
+        playBoard->setPins(raised);
+    }
+    QVariantMap motionFor(const QString &move,QString &pinsAtStep){
+        auto motion=rules.call("motion",id,{move}).toMap();
+        if(id=="clock"){
+            motion["pinsBefore"]=pinsAtStep;
+            if(move=="y2")pinsAtStep=Rules::strings(rules.call("pins",id,{pinsAtStep})).join(',');
         }
+        return motion;
     }
     void onTurn(const QString &m) {
         if(!legal.contains(m)&&id!="clock")return;
@@ -211,18 +231,18 @@ class Window final : public QWidget {
         try { next=rules.call("turn",id,{state,m}).toString(); }
         catch(const std::exception &e) { playStatus->setText(QString::fromUtf8(e.what()).section('\n',0,0));return; }
         if(ranked && !virtualTime.isValid()){virtualTime.start();virtualPlayer=key(player->text());}
-        turnPins(m);
         state=next;trail=trail.mid(0,pos+1);history=history.mid(0,pos);trail<<state;history<<m;++pos;
         if(ranked&&state==solved){record("virtual",virtualTime.elapsed(),mixed,"OK",virtualPlayer);ranked=false;virtualTime.invalidate();}
-        status(rules.call("motion",id,{m}).toMap());
+        auto nextPins=clockPins();status(motionFor(m,nextPins));
+        if(id=="clock")showPins(nextPins);
     }
     void seek(int direction){
         const int next=pos+direction;
         if(next<0||next>=trail.size())return;
         const QString move=direction>0?history[pos]:rules.call("inverse",id,{history[next]}).toString();
-        turnPins(move);
         pos=next; state=trail[pos]; ranked=false; virtualTime.invalidate();
-        status(rules.call("motion",id,{move}).toMap());
+        auto nextPins=clockPins();status(motionFor(move,nextPins));
+        if(id=="clock")showPins(nextPins);
     }
     void rebuildTurns() {
         moveButtons.clear();
@@ -240,7 +260,26 @@ class Window final : public QWidget {
             connect(k,&QPushButton::clicked,this,[this,m]{onTurn(m);});turns->addWidget(k,i/6,i%6);++i;
         }
     }
-    void newMix(){mixed=Rules::strings(rules.call("scramble",id));QString s=solved;for(const auto&m:mixed)s=rules.call("turn",id,{s,m}).toString();practice(s,true);}
+    void rearrange(const QStringList &mix,bool timed){
+        QStringList sequence;
+        if(traceKnown){
+            const auto path=baseTrace+history.mid(0,pos);
+            for(auto it=path.crbegin();it!=path.crend();++it)sequence<<rules.call("inverse",id,{*it}).toString();
+        }
+        auto next=traceKnown?state:solved;
+        auto raised=clockPins();
+        QList<Board::Turn> frames;
+        for(const auto &move:sequence+mix){
+            next=rules.call("turn",id,{next,move}).toString();
+            frames.push_back({next,motionFor(move,raised),true});
+        }
+        if(!traceKnown)playBoard->showState(solved);
+        mixed=mix;
+        practice(next,timed,frames.isEmpty());
+        playBoard->animate(frames);
+        if(id=="clock")showPins(raised);
+    }
+    void newMix(){rearrange(Rules::strings(rules.call("scramble",id)),true);}
     void showCourse(int i){
         if(i<0||i>=lessons.size())return;
         auto c=lessons[i].toMap();caseText->setText(c["text"].toString()+"\n\n"+Rules::strings(c["moves"]).join(' '));
@@ -269,8 +308,13 @@ class Window final : public QWidget {
         calibrate->setVisible(id=="mirror");
         if(id=="mirror"){def["dimensions"]=db.value("mirror.dimensions",QVariantMap{{"U",9},{"R",12},{"F",15},{"D",27},{"L",24},{"B",21},{"center",18}});for(auto*view:{playBoard,editBoard})view->configure(id,def);}
         pinControls->setVisible(id=="clock");
-        for(auto *pin:pins)pin->setChecked(false);
-        editHint->setText(id=="clock"?"选择整点，点正、背面表盘录入。四个角的反面表针自动联动。":id=="sq1"?"选择实体角块或棱块，点上下层的 24 个扇区录入。角块连续占两格。点腰层切换方向。":"选择颜色，逐格填写 A、B。可放大并拖动展开图。");
+        showPins({});
+        editFocus->clear();editFocus->addItem("立体全览");
+        if(id=="clock")editFocus->addItems({"正面","背面"});
+        else if(id=="sq1")editFocus->addItems({"上层","下层"});
+        else if(!special)editFocus->addItems(faces);
+        editFocus->setCurrentIndex(0);editFocus->setVisible(id!="gearshift");
+        editHint->setText(id=="clock"?"选择整点，在立体魔表上点正、背面表盘。四个角的反面表针自动联动。":id=="sq1"?"选择实体角块或棱块，点上下层的 24 个扇区录入。角块连续占两格。点腰层切换方向。":"选择颜色，拖动立体模型查看各面，然后逐格录入。");
         playHint->setText(id=="clock"?"y2 翻面。按钮上的字母代表拨针组，数字代表拨动的格数。也可独立设置四枚拨针，选择转轮后步进。":id=="sq1"?"(x,y) 分别转动上下层，一格为 30°。/ 翻转右半体，切线被角块挡住时先调整层位。":"拖动查看各面，点面片或用下方按钮转层。′ 为逆向，2 为半圈。");
         if(id=="mirror"){
             editHint->setText("从当前贴面的内切缝量到银色外表面，选相应的厚度再点格。数字单位为毫米，六个中心固定。");
@@ -405,6 +449,7 @@ class Window final : public QWidget {
             auto *pin=new md::MdCheckBox(name);pin->setAccessibleName(name);
             auto *group=new QVBoxLayout;group->setSpacing(0);group->addWidget(label(name),0,Qt::AlignHCenter);group->addWidget(pin,0,Qt::AlignHCenter);
             pinRow->addLayout(group);pins<<pin;
+            connect(pin,&QCheckBox::toggled,this,[this]{if(id=="clock")playBoard->setPins(clockPins());});
         }
         auto *wheels=line(pinBox);wheel=new ChoiceField("转轮");wheel->addItems({"UL","UR","DL","DR"});wheels->addWidget(wheel);
         for(int n:{-1,1})button(wheels,n<0?"转轮 −1":"转轮 +1",[this,n]{
@@ -416,7 +461,7 @@ class Window final : public QWidget {
         layerControls=new QWidget(box->parentWidget());auto* layerRow=new QHBoxLayout(layerControls);
         layerRow->setContentsMargins(0,0,0,0);turnLayer=new ChoiceField("选择转层");layerRow->addWidget(turnLayer,1);
         button(layerRow,"转动选定层",[this]{onTurn(turnLayer->currentText());});box->addWidget(layerControls);
-        auto*r=line(box);button(r,"打乱",[this]{newMix();},md::ButtonVariant::Filled);button(r,"撤销",[this]{seek(-1);});button(r,"重做",[this]{seek(1);});button(r,"复位",[this]{practice(solved);});
+        auto*r=line(box);button(r,"打乱",[this]{newMix();},md::ButtonVariant::Filled);button(r,"撤销",[this]{seek(-1);});button(r,"重做",[this]{seek(1);});button(r,"复位",[this]{rearrange({},false);});
     }
     void buildLearn(){
         auto *box=tab(tabs,pages,"教学");chapters=new ChoiceField("教学章节");box->addWidget(chapters);lessonReplay=new Replay(rules);box->addWidget(lessonReplay);
@@ -425,7 +470,9 @@ class Window final : public QWidget {
     void buildSolve(){
         auto*box=tab(tabs,pages,"点色求解");auto*r=line(box);targetChoice=new ChoiceField("录入局面");targetChoice->addItems({"起点 A","目标 B"});colors=new ChoiceField("选择颜色或尺寸");r->addWidget(targetChoice);r->addWidget(colors);paintSample=new QLabel;paintSample->setFixedSize(20,20);paintSample->setAutoFillBackground(true);r->addWidget(paintSample);connect(colors,&md::MdSelect::currentIndexChanged,this,[this]{updatePaintSample();});
         editHint=label("");box->addWidget(editHint);editBoard=createBoard(rules);box->addWidget(editBoard);
-        editBoard->selectTile=[this](int i){if((id=="333"||id=="mirror")&&i%9==4)return;auto &s=targetChoice->currentIndex()?b:a;const auto ink=colors->currentData().toString();if(i>=0&&i<s.size()&&!ink.isEmpty()){if(id=="clock"||id=="sq1")s=rules.call("edit",id,{s,QString::number(i),QString::number(ink.front().unicode()-65)}).toString();else if(id=="picture" && i%9==4){const int center=54+i/9;s[center]=QChar('0'+(s[center].digitValue()+1)%4);}else s[i]=ink.front();
+        editFocus=new ChoiceField("观察面");box->insertWidget(1,editFocus);
+        connect(editFocus,&md::MdSelect::currentIndexChanged,this,[this](int index){editBoard->focusFace(index-1);});
+        editBoard->selectTile=[this](int i){if((id=="333"||id=="mirror")&&i%9==4)return;auto &s=targetChoice->currentIndex()?b:a;const auto ink=colors->currentData().toString();if(i>=0&&i<s.size()&&!ink.isEmpty()){if(id=="clock"||id=="sq1"||id=="gearshift")s=rules.call("edit",id,{s,QString::number(i),QString::number(id=="gearshift"?ink.toInt():ink.front().unicode()-65)}).toString();else if(id=="picture" && i%9==4){const int center=54+i/9;s[center]=QChar('0'+(s[center].digitValue()+1)%4);}else s[i]=ink.front();
             (targetChoice->currentIndex()?traceB:traceA).clear();edited();}};
         connect(targetChoice,&md::MdSelect::currentIndexChanged,this,[this]{drawEdit();});
         auto*c=line(box);button(c,"用练习局面",[this]{(targetChoice->currentIndex()?b:a)=state;(targetChoice->currentIndex()?traceB:traceA)=currentTrace();edited();});button(c,"重置所选",[this]{(targetChoice->currentIndex()?b:a)=solved;(targetChoice->currentIndex()?traceB:traceA)="[]";edited();});button(c,"复制 A 到 B",[this]{b=a;traceB=traceA;edited();});
@@ -485,7 +532,7 @@ public:
         const auto pump=[](int ms){QEventLoop loop;QTimer::singleShot(ms,&loop,&QEventLoop::quit);loop.exec();};
         pump(90);
         const QImage midTurn=playBoard->grab().toImage();
-        pump(190);
+        pump(370);
         if(midTurn==beforeTurn||midTurn==playBoard->grab().toImage()||!clickAction(practicePage,"撤销")||state!=solved)return false;
         const auto viewActions=playBoard->findChildren<md::MdButton*>();
         if(viewActions.size()!=3)return false;

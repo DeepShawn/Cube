@@ -7,7 +7,6 @@ import {
   Button,
   Card,
   ColorPalette,
-  Sticker,
   Select,
   Segments,
   FACE_COLORS,
@@ -28,59 +27,12 @@ const HOLD = {
 };
 function FaceEditor({ state, paint, color }) {
   const [focus, setFocus] = useState("");
-  return (
-    <div className="net-scroll">
-      <label className="face-picker">
-        录入视图{" "}
-        <Select
-          aria-label="录入视图"
-          value={focus}
-          onValueChange={setFocus}
-          items={[
-            { value: "", label: "六面展开图" },
-            ...[...FACES].map((f) => ({
-              value: f,
-              label: FACE_NAMES[f] + "面放大",
-            })),
-          ]}
-        />
-      </label>
-      {focus && <p className="hint">{HOLD[focus]}按实物从左到右填入九格。</p>}
-      <div className={focus ? "net focused-net" : "net"}>
-        {[...FACES].map((face, fi) =>
-          focus && focus !== face ? null : (
-            <fieldset key={face} className={"net-face face-" + face}>
-              <legend>{FACE_NAMES[face]}</legend>
-              <div>
-                {Array.from({ length: 9 }, (_, i) => {
-                  const index = fi * 9 + i,
-                    value = state[index];
-                  return (
-                    <Sticker
-                      key={i}
-                      style={{ background: FACE_COLORS[value] }}
-                      disabled={i === 4}
-                      aria-label={
-                        face +
-                        " 面第 " +
-                        (i + 1) +
-                        " 格，" +
-                        FACE_NAMES[value]?.split(" · ")[1] +
-                        (i === 4 ? "，固定中心" : "")
-                      }
-                      onClick={() => paint(index, color)}
-                    >
-                      {i === 4 ? face : <span>{value}</span>}
-                    </Sticker>
-                  );
-                })}
-              </div>
-            </fieldset>
-          ),
-        )}
-      </div>
-    </div>
-  );
+  return <>
+    <Select aria-label="录入视角" value={focus} onValueChange={setFocus}
+      items={[{value:'',label:'立体全览'},...[...FACES].map(f=>({value:f,label:FACE_NAMES[f]+'面放大'}))]}/>
+    {focus&&<p className="hint">{HOLD[focus]}点立体模型上的贴片录入。</p>}
+    <CubeView state={state} focus={focus?FACES.indexOf(focus):-1} onPick={i=>paint(i,color)}/>
+  </>;
 }
 export default function Solver({ practiceState, onPractice }) {
   const mirror = useMirrorMode();
@@ -180,7 +132,7 @@ export default function Solver({ practiceState, onPractice }) {
         <p className="hint">
           {mirror
             ? "量每一块在当前面法线方向的厚度。选与该尺寸相同的中心，再点格子；示例厚度可按实物校准。"
-            : "白面朝上、绿面朝前。按照展开图选色填格，中心字母标明面向。"}
+            : "白面朝上、绿面朝前。选择颜色后点立体模型上的面片。"}
         </p>
         {mirror ? (
           <MirrorInput
