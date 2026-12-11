@@ -1,11 +1,10 @@
 import React, {
   useId,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
-import { applyMove, SOLVED } from "./cube.js";
+import { SOLVED } from "./cube.js";
 import "./cube-view.css";
 import { useMirrorMode, useDimensions } from "./mirror/mode.jsx";
 import { mirrorSurfaces, HEIGHT_FACES } from "./mirror/geometry.js";
@@ -101,10 +100,6 @@ for (const face of FACE_NAMES)
     MOVES.set(token, { token, axis, angle });
   }
 
-function matchesTurn(move, prev, next) {
-  return move && applyMove(prev, move.token) === next;
-}
-
 function camera({ yaw, pitch }) {
   const cy = Math.cos(yaw),
     sy = Math.sin(yaw),
@@ -192,31 +187,10 @@ export function CubeView({ state = SOLVED, onMove, highlight, transition }) {
         : SOLVED;
   const prefix = "cube-" + useId().replace(/[^a-z0-9_-]/gi, "");
   const [pose, setPose] = useState(HOME);
-  const [inferred, setInferred] = useState(null);
   const [dragging, setDragging] = useState(false);
-  const previous = useRef(raw);
   const gesture = useRef(null);
-  const ownTurn = useRef(null);
-  const preferred = useRef(null);
-  preferred.current = String(highlight || "")
-    .trim()
-    .replace("′", "'");
-  const selected = MOVES.get(preferred.current);
-
-  useLayoutEffect(() => {
-    const from = previous.current;
-    previous.current = raw;
-    const preferredMove = MOVES.get(ownTurn.current || preferred.current);
-    ownTurn.current = null;
-    if (transition !== undefined) return;
-    const move = matchesTurn(preferredMove, from, raw)
-      ? preferredMove
-      : Array.from(MOVES.values()).find((candidate) =>
-          matchesTurn(candidate, from, raw),
-        );
-    setInferred(move ? {from,to:raw,move:move.token,duration:Math.abs(move.angle)>2?300:230} : null);
-  }, [raw]);
-  const frame = useTurnAnimation(transition === undefined ? inferred : transition);
+  const selected = MOVES.get(String(highlight || "").trim().replace("′", "'"));
+  const frame = useTurnAnimation(transition);
   const colors = frame ? (frame.progress < 1 ? frame.from : frame.to) : raw;
   const animation = useMemo(() => {
     const move = MOVES.get(frame?.move);
@@ -263,7 +237,6 @@ export function CubeView({ state = SOLVED, onMove, highlight, transition }) {
     const move = swipeMove(g.sticker, dx, dy, camera(g.pose));
     if (move) {
       g.consumed = true;
-      ownTurn.current = move;
       onMove?.(move);
     }
   }

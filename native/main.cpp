@@ -7,6 +7,7 @@
 #include <QTextLayout>
 #include <QGridLayout>
 #include <QDialog>
+#include <QEventLoop>
 #include <QFormLayout>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -166,6 +167,7 @@ class Window final : public QWidget {
     QLabel *playStatus,*caseText,*solveMessage,*clockText,*stats,*scrambleText;
     md::MdTable *scores;
     QGridLayout *turns;
+    QHash<QString, QPushButton*> moveButtons;
     ChoiceField *turnLayer;
     QWidget *layerControls;
     QWidget *pinControls;
@@ -190,6 +192,8 @@ class Window final : public QWidget {
     void status(const QVariantMap &motion={}){
         playBoard->showState(state,motion);
         playStatus->setText(QString("%1 · %2 步").arg(state==solved?"已复原":ranked?"计时练习":"自由练习").arg(pos));
+        if(id=="band222"||id=="sq1")for(auto i=moveButtons.cbegin();i!=moveButtons.cend();++i)
+            i.value()->setEnabled(rules.call("canTurn",id,{state,i.key()}).toBool());
     }
     void practice(QString start,bool timed=false){
         virtualTime.invalidate();ranked=timed;traceKnown=start==solved||timed;baseTrace=timed?mixed:QStringList{};state=start;trail={start};pos=0;history.clear();tabs->setCurrentIndex(0);status();
@@ -221,6 +225,7 @@ class Window final : public QWidget {
         status(rules.call("motion",id,{move}).toMap());
     }
     void rebuildTurns() {
+        moveButtons.clear();
         while(auto *item=turns->takeAt(0)){delete item->widget();delete item;}
         const bool many=legal.size()>40;
         layerControls->setVisible(many);
@@ -231,6 +236,7 @@ class Window final : public QWidget {
             if(many && (m.isEmpty() || !QString("URFDLB").contains(m[0]) || (m.size()>1 && m[1]!='\'')))continue;
             auto* k=new md::MdButton(m);k->setVariant(md::ButtonVariant::Tonal);k->setButtonShape(md::ButtonShape::Square);
             k->setMinimumSize(22,44);k->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Fixed);k->setAccessibleName("转动 "+m);
+            moveButtons.insert(m,k);
             connect(k,&QPushButton::clicked,this,[this,m]{onTurn(m);});turns->addWidget(k,i/6,i%6);++i;
         }
     }
@@ -474,7 +480,13 @@ public:
         tabs->tabAt(0)->click();
         auto *practicePage=pages->widget(0);
         if(!practicePage->isVisible()||!clickAction(practicePage,"复位"))return false;
-        if(!clickAction(practicePage,"R")||pos!=1||state==solved||!clickAction(practicePage,"撤销")||state!=solved)return false;
+        const QImage beforeTurn=playBoard->grab().toImage();
+        if(!clickAction(practicePage,"R")||pos!=1||state==solved)return false;
+        const auto pump=[](int ms){QEventLoop loop;QTimer::singleShot(ms,&loop,&QEventLoop::quit);loop.exec();};
+        pump(90);
+        const QImage midTurn=playBoard->grab().toImage();
+        pump(190);
+        if(midTurn==beforeTurn||midTurn==playBoard->grab().toImage()||!clickAction(practicePage,"撤销")||state!=solved)return false;
         const auto viewActions=playBoard->findChildren<md::MdButton*>();
         if(viewActions.size()!=3)return false;
         for(auto *action:viewActions)action->click();

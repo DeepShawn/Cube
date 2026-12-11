@@ -2,8 +2,11 @@ import { useLayoutEffect, useRef, useState } from 'react';
 
 export function useTurnAnimation(transition) {
   const pending = useRef([]), request = useRef(0), active = useRef(null);
+  const previous = useRef(transition);
   const [frame, setFrame] = useState(null);
   useLayoutEffect(() => {
+    if (previous.current === transition) return;
+    previous.current = transition;
     const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
     function clear() {
       cancelAnimationFrame(request.current);
@@ -12,7 +15,7 @@ export function useTurnAnimation(transition) {
       active.current = null;
       setFrame(null);
     }
-    if (!transition || preference.matches) {
+    if (!transition || preference.matches || (Array.isArray(transition) && !transition.length)) {
       clear();
       return;
     }

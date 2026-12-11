@@ -102,6 +102,38 @@ private let sideColors = [rgb(0x3588b1), rgb(0xc9574b), rgb(0x3d9f83), rgb(0xec9
 private let gearTeeth = [8,5,8,5,5,8,5,8]
 private let gearCorners = ["URF", "UFL", "ULB", "UBR", "DFR", "DLF", "DBL", "DRB"]
 private let pieceNames = Array("ABCDEFGHabcdefgh")
+private let faceRight = [Vec(1,0,0), Vec(0,0,-1), Vec(1,0,0), Vec(1,0,0), Vec(0,0,1), Vec(-1,0,0)]
+private let faceDown = [Vec(0,0,1), Vec(0,-1,0), Vec(0,-1,0), Vec(0,0,-1), Vec(0,-1,0), Vec(0,-1,0)]
+private let netOffsets = [(1,0),(2,1),(1,1),(1,2),(0,1),(3,1)]
+private let pictureArt: [Path] = [
+    artwork([[CGPoint(x:0,y:76),CGPoint(x:64,y:10),CGPoint(x:100,y:48),CGPoint(x:146,y:0),CGPoint(x:240,y:92),CGPoint(x:300,y:28)],
+             [CGPoint(x:0,y:221),CGPoint(x:96,y:114),CGPoint(x:152,y:173),CGPoint(x:202,y:118),CGPoint(x:300,y:213)]]),
+    artwork([[CGPoint(x:-20,y:255),CGPoint(x:80,y:155),CGPoint(x:130,y:205),CGPoint(x:235,y:100),CGPoint(x:271,y:136),CGPoint(x:325,y:82)],
+             [CGPoint(x:-20,y:168),CGPoint(x:100,y:48),CGPoint(x:157,y:105),CGPoint(x:260,y:2)]]),
+    Path { p in
+        p.move(to:CGPoint(x:-5,y:240));p.addQuadCurve(to:CGPoint(x:130,y:222),control:CGPoint(x:65,y:166))
+        p.addQuadCurve(to:CGPoint(x:310,y:159),control:CGPoint(x:195,y:278))
+        p.move(to:CGPoint(x:-10,y:179));p.addQuadCurve(to:CGPoint(x:160,y:129),control:CGPoint(x:85,y:54))
+        p.addQuadCurve(to:CGPoint(x:312,y:44),control:CGPoint(x:235,y:204))
+    },
+    artwork([[CGPoint(x:-10,y:220),CGPoint(x:99,y:88),CGPoint(x:153,y:160),CGPoint(x:204,y:77),CGPoint(x:315,y:205)],
+             [CGPoint(x:0,y:273),CGPoint(x:86,y:186),CGPoint(x:144,y:236),CGPoint(x:228,y:155),CGPoint(x:309,y:236)]]),
+    Path { p in
+        p.move(to:CGPoint(x:-4,y:247));p.addCurve(to:CGPoint(x:154,y:41),control1:CGPoint(x:79,y:247),control2:CGPoint(x:143,y:147))
+        p.addCurve(to:CGPoint(x:147,y:193),control1:CGPoint(x:251,y:87),control2:CGPoint(x:211,y:181))
+        p.addQuadCurve(to:CGPoint(x:-4,y:247),control:CGPoint(x:85,y:219));p.move(to:CGPoint(x:28,y:129));p.addLine(to:CGPoint(x:68,y:138));p.addLine(to:CGPoint(x:104,y:110));p.addLine(to:CGPoint(x:129,y:70))
+    },
+    Path { p in
+        p.move(to:CGPoint(x:-5,y:186));p.addQuadCurve(to:CGPoint(x:136,y:168),control:CGPoint(x:74,y:93))
+        p.addQuadCurve(to:CGPoint(x:304,y:89),control:CGPoint(x:198,y:243));p.move(to:CGPoint(x:-5,y:241))
+        p.addQuadCurve(to:CGPoint(x:148,y:249),control:CGPoint(x:84,y:145));p.addQuadCurve(to:CGPoint(x:310,y:158),control:CGPoint(x:240,y:295))
+        p.move(to:CGPoint(x:19,y:62));p.addLine(to:CGPoint(x:59,y:22));p.addLine(to:CGPoint(x:105,y:62))
+    },
+]
+
+private func artwork(_ lines: [[CGPoint]]) -> Path {
+    Path { path in for points in lines { path.addLines(points) } }
+}
 
 private func rgb(_ hex: UInt64) -> Color {
     Color(red: Double((hex >> 16) & 255) / 255, green: Double((hex >> 8) & 255) / 255, blue: Double(hex & 255) / 255)
@@ -266,6 +298,11 @@ struct PuzzleBoard: View {
             }
             var ink = context
             ink.clip(to:polygon(points))
+            let crop = CGAffineTransform(translationX:-100*CGFloat(source%3),y:-100*CGFloat(source%9/3))
+            let project = CGAffineTransform(a:(b.x-a.x)/100,b:(b.y-a.y)/100,c:(d.x-a.x)/100,d:(d.y-a.y)/100,tx:a.x,ty:a.y)
+            let art = pictureArt[source/9].applying(crop).applying(project)
+            ink.stroke(art, with:.color(darkInk.opacity(0.54)), style:StrokeStyle(lineWidth:2.5,lineCap:.round,lineJoin:.round))
+            ink.stroke(art, with:.color(.white.opacity(0.64)), lineWidth:0.8)
             let arrow = Path { path in
                 path.move(to:at(0.5,0.75)); path.addLine(to:at(0.5,0.24))
                 path.move(to:at(0.32,0.44)); path.addLine(to:at(0.5,0.24)); path.addLine(to:at(0.68,0.44))
@@ -279,6 +316,13 @@ struct PuzzleBoard: View {
         let polygons: [[CGPoint]]
         if let source = definition.polygons {
             polygons = source.map { p in stride(from:0,to:p.count,by:2).map { CGPoint(x:p[$0], y:p[$0+1]) } }
+        } else if let mirror = board.final.mirror {
+            polygons = mirror.tiles.prefix(54).map { tile in
+                let face = tile.id / 9, (x,y) = netOffsets[face]
+                return tile.points.map { point in
+                    CGPoint(x:Double(x)*1.25 + simd_dot(point,faceRight[face]),y:Double(y)*1.25 + simd_dot(point,faceDown[face]))
+                }
+            }
         } else if puzzle.id == "pyram" {
             polygons = (0..<4).flatMap { face in
                 let x = Double(face % 2) * 3.35, y = Double(face / 2) * 2.85
@@ -292,8 +336,7 @@ struct PuzzleBoard: View {
             }
         } else {
             let order = definition.size == 4 ? 2 : 3
-            let offsets = [(1,0),(2,1),(1,1),(1,2),(0,1),(3,1)]
-            polygons = offsets.flatMap { x,y in
+            polygons = netOffsets.flatMap { x,y in
                 (0..<order*order).map { index in
                     let col = Double(x*order + index%order) + Double(x)*0.09
                     let row = Double(y*order + index/order) + Double(y)*0.09

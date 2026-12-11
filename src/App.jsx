@@ -125,7 +125,7 @@ function App() {
   function navigate(t,id=puzzle) {
     if(!byId.has(id))id=puzzle;
     const next=t+"/"+id;
-    if(location.hash.slice(1)!==next)location.hash=next;
+    if(location.hash.slice(1)!==next){location.hash=next;window.scrollTo({top:0,behavior:"auto"});}
     selectModel(id);setTab(t);
     try{localStorage.setItem("cube.model",id);}catch{}
   }
