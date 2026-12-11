@@ -5,6 +5,7 @@ struct BoardState {
     let codes: [UInt8]
     var art: [Int] = []
     var marks: [Int: String] = [:]
+    var mirror: PuzzleMesh?
 
     init(_ state: String) { codes = Array(state.utf8) }
 }
@@ -143,6 +144,9 @@ struct BoardTurn {
     func appearance(_ state: String) -> BoardState {
         var value = BoardState(state)
         if puzzle.id == "picture" { value.art = (try? rules.read("tiles", puzzle.id, [state])) ?? [] }
+        if puzzle.id == "mirror", let json = try? Rules.encode(dimensions) {
+            value.mirror = try? rules.read("mirrorMesh", puzzle.id, [state,json])
+        }
         if puzzle.id == "band222" {
             let corners = [[3,4,9], [2,8,17], [0,16,21], [1,20,5], [13,11,6], [12,19,10], [14,23,18], [15,7,22]]
             for corner in corners where corner.allSatisfy({ $0 < value.codes.count }) {
@@ -297,6 +301,10 @@ struct BoardTurn {
         if !error.isEmpty { throw CubeError(message: error) }
         dimensions = values
         UserDefaults.standard.set(values, forKey: "mirrorDimensions")
+        playBoard.display(appearance(state))
+        editBoard.display(appearance(target ? b : a))
+        if let course { course.board.display(appearance(course.state)) }
+        if let answer { answer.board.display(appearance(answer.state)) }
     }
 
     private func invalidateSolution() {

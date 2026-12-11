@@ -149,7 +149,7 @@ jobs:
 
   ios:
     name: iOS 26 · Liquid Glass
-    runs-on: macos-26
+    runs-on: macos-15-intel
     permissions:
       contents: write
     steps:
@@ -167,16 +167,18 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          sudo xcode-select --switch /Applications/Xcode_26.6.app/Contents/Developer
+          sudo xcode-select --switch /Applications/Xcode_26.3.app/Contents/Developer
           xcodebuild -version
           mkdir -p packaged Payload
           for sdk in iphonesimulator iphoneos; do
             test "$(xcrun --sdk "$sdk" --show-sdk-version | cut -d. -f1)" = 26
+            arch=arm64
+            if [ "$sdk" = iphonesimulator ]; then arch="$(uname -m)"; fi
             xcodebuild -project native/ios/Cube.xcodeproj -target Cube -configuration Release -sdk "$sdk" \
-              CONFIGURATION_BUILD_DIR="$RUNNER_TEMP/cube-$sdk" ARCHS=arm64 CODE_SIGNING_ALLOWED=NO -quiet
+              CONFIGURATION_BUILD_DIR="$RUNNER_TEMP/cube-$sdk" ARCHS="$arch" CODE_SIGNING_ALLOWED=NO -quiet
             app="$RUNNER_TEMP/cube-$sdk/Cube.app"
             test -s "$app/generated/rules.js"
-            test "$(xcrun lipo -archs "$app/Cube")" = arm64
+            test "$(xcrun lipo -archs "$app/Cube")" = "$arch"
             xcrun vtool -show-build "$app/Cube" | tee "packaged/iOS-$sdk-build-platform.txt"
             grep -Eq '[[:space:]]minos[[:space:]]+26\.' "packaged/iOS-$sdk-build-platform.txt"
             if [ "$sdk" = "iphoneos" ]; then

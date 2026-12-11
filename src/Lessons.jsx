@@ -6,6 +6,8 @@ import { buildFrames, LESSONS } from "./lessons.js";
 import { useMirrorMode, useDimensions } from "./mirror/mode.jsx";
 import { MIRROR_LESSONS } from "./mirror/lessons.js";
 import { HEIGHT_NAMES } from "./mirror/geometry.js";
+import { invert } from "./cube.js";
+import { useReplayTurn } from "./motion/useTurnAnimation.js";
 const faceNames = {
   U: "上面（白中心）",
   D: "下面（黄中心）",
@@ -40,6 +42,7 @@ function LessonPlayer({ drill, onPractice }) {
   const [delay, setDelay] = useState(950);
   const lastStep = drill.moves.length;
   const atEnd = step === lastStep;
+  const transition = useReplayTurn(step, drill.moves, frames[step], move=>invert([move])[0]);
 
   useEffect(() => {
     if (!playing || atEnd) return;
@@ -64,7 +67,7 @@ function LessonPlayer({ drill, onPractice }) {
   return (
     <div className="lesson-stage">
       <p>{drill.example}</p>
-      <CubeView state={frames[step]} highlight={drill.moves[step] || ""} />
+      <CubeView state={frames[step]} highlight={drill.moves[step] || ""} transition={transition} />
       <p className="lesson-progress" aria-live="polite">
         已完成 {step} / {lastStep} 步　
         {atEnd

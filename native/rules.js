@@ -17,7 +17,7 @@ import { pocket } from '../src/puzzles/pocket.js'
 import { pyraminx } from '../src/puzzles/pyraminx.js'
 import { pocketLessons, pyramidLessons } from '../src/puzzles/lessons.js'
 import { apply as applyGeometry, applyAll as applySequence, scrambleModel, validateCatalog, solveCatalog } from '../src/catalog/engine.js'
-import {builtinScenes} from '../src/motion/builtins.js'
+import {builtinScenes, mirrorMesh} from '../src/motion/builtins.js'
 const getPuzzle = id => id==='222' ? {...pocket,lessons:pocketLessons} : {...pyraminx,lessons:pyramidLessons}
 let catalog = []
 const models = new Map()
@@ -95,6 +95,7 @@ function inverse(id,m) {
 export function invoke(op,id,...args) {
   if(op==='catalog') return ids.map(id=>({id,name:names[id]})).concat(catalog.map(({id,name})=>({id,name})))
   if(op==='inverse')return inverse(id,args[0])
+  if(op==='mirrorMesh')return mirrorMesh(args[0],args[1]?JSON.parse(args[1]):undefined)
   if(op==='unturn')return invoke('turn',id,args[0],inverse(id,args[1]))
   if(op==='run'&&!id.startsWith('pg-'))return JSON.parse(args[1]).reduce((state,m)=>invoke('turn',id,state,m),args[0])
   if(op==='motion'){

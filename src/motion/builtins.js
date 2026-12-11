@@ -1,6 +1,7 @@
 import {applyMove, FACES} from '../cube.js';
 import {pocket} from '../puzzles/pocket.js';
 import {pyraminx} from '../puzzles/pyraminx.js';
+import {HEIGHT_FACES, MIRROR_DIMENSIONS, mirrorSurfaces} from '../mirror/geometry.js';
 import {buildScene, permutationCycles} from './geometry.js';
 
 export const cubePlanes = [
@@ -58,3 +59,31 @@ const cubeTurns = Object.fromEntries([...FACES].flatMap(f => [f, f + "'", f + '2
 const cube = cubeScene(3, cubeTurns), pocketScene = cubeScene(2,
   Object.fromEntries(Object.entries(pocket.definition.turns).map(([m,p]) => [m,permutationCycles(p)])));
 export const builtinScenes = {'333': cube, picture: cube, mirror: cube, '222': pocketScene, band222: pocketScene, pyram: pyramidScene()};
+
+const mirrorStickers = cubePlanes.flatMap(([normal,right,down], face) => Array.from({length:9}, (_, i) => ({
+  id:face*9+i, face:HEIGHT_FACES[face], faceIndex:face, normal, right, down,
+  cubie:normal.map((n, a) => n + (i%3-1)*right[a] + (Math.floor(i/3)-1)*down[a]),
+})));
+const mirrorInternals = [];
+for (const x of [-1,0,1]) for (const y of [-1,0,1]) for (const z of [-1,0,1]) {
+  if (!(x || y || z)) continue;
+  const cubie=[x,y,z];
+  for (const [faceIndex,[normal,right,down]] of cubePlanes.entries()) {
+    if (normal.some((n,i) => n !== 0 && cubie[i] === n)) continue;
+    mirrorInternals.push({cubie,normal,right,down,faceIndex,face:HEIGHT_FACES[faceIndex]});
+  }
+}
+
+export function mirrorMesh(state, dimensions = MIRROR_DIMENSIONS) {
+  const faces = [...mirrorStickers, ...mirrorInternals];
+  const outer = Math.max(...[...HEIGHT_FACES].map(f => dimensions[f])) / dimensions.center;
+  const size = 1 / (Math.sqrt(3) * (.5 + outer));
+  return {
+    polygons: mirrorSurfaces(mirrorStickers,faces,state,dimensions).map(({center,right,down}) =>
+      [[-.5,-.5],[.5,-.5],[.5,.5],[-.5,.5]].flatMap(([u,v]) => center.map((c,i) => size*(c+u*right[i]+v*down[i])))),
+    anchors: faces.map(({cubie}) => cubie.map(n => n / (1.5*Math.sqrt(3)))),
+    normals: cube.normals,
+    faceOf: faces.map(f => f.faceIndex),
+    touch: [...cube.touch, ...mirrorInternals.map(()=>'')],
+  };
+}

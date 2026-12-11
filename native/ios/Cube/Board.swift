@@ -13,28 +13,33 @@ struct PuzzleMesh: Decodable {
         let points: [Vec]
         let normal: Vec
         let center: Vec
+        let anchor: Vec
 
-        init(_ id: Int, _ points: [Vec], _ normal: Vec) {
+        init(_ id: Int, _ points: [Vec], _ normal: Vec, anchor: Vec? = nil) {
             self.id = id
             self.points = points
             self.normal = normal
             center = points.reduce(.zero, +) / Double(points.count)
+            self.anchor = anchor ?? center
         }
     }
 
     fileprivate let tiles: [Tile]
     let faceOf: [Int]
     let touch: [String]
-    private enum CodingKeys: CodingKey { case polygons, normals, faceOf, touch }
+    private enum CodingKeys: CodingKey { case polygons, normals, faceOf, touch, anchors }
 
     init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         let polygons = try values.decode([[Double]].self, forKey: .polygons)
         let normals = try values.decode([[Double]].self, forKey: .normals).flatMap(vectors)
         let faces = try values.decode([Int].self, forKey: .faceOf)
+        let anchors = try values.decodeIfPresent([[Double]].self,forKey:.anchors)?.flatMap(vectors) ?? []
         faceOf = faces
         touch = try values.decode([String].self, forKey: .touch)
-        tiles = polygons.enumerated().map { Tile($0.offset, vectors($0.element), normals[faces[$0.offset]]) }
+        tiles = polygons.enumerated().map { i, points in
+            Tile(i, vectors(points), normals[faces[i]], anchor:anchors.indices.contains(i) ? anchors[i] : nil)
+        }
     }
 }
 
@@ -159,7 +164,7 @@ struct PuzzleBoard: View {
                 .contentShape(Rectangle())
                 .gesture(SpatialTapGesture().onEnded { tap in
                     if edit != nil { edit?(cell(at: tap.location, size: size) ?? -1) }
-                    else if turn != nil, let mesh = definition.scene, until == nil {
+                    else if turn != nil, let mesh = board.final.mirror ?? definition.scene, until == nil {
                         let projection = Projection(camera, size)
                         let visible = mesh.tiles.compactMap { projection.tile($0, rotation:nil) }.sorted { $0.depth > $1.depth }
                         if let tile = visible.first(where: { $0.path.contains(tap.location) }), !mesh.touch[tile.id].isEmpty {
@@ -208,19 +213,20 @@ struct PuzzleBoard: View {
         return letterColors[code] ?? .gray
     }
 
-    private func drawScene(_ context: GraphicsContext, _ size: CGSize, _ mesh: PuzzleMesh, _ pose: Pose, _ frame: BoardTurn?, _ progress: Double) {
+    private func drawScene(_ context: GraphicsContext, _ size: CGSize, _ geometry: PuzzleMesh, _ pose: Pose, _ frame: BoardTurn?, _ progress: Double) {
         let projection = Projection(pose,size)
         let state = frame?.before ?? board.final
+        let mesh = state.mirror ?? geometry
         let colors = (definition.palette ?? []).map(hexColor)
         var drawn: [ProjectedTile] = []
         if let motion = frame?.motion, let axis = motion.axis.map(vectors)?.first,
            let angle = motion.angle, let low = motion.low, let high = motion.high, progress > 0 {
             let rotation = simd_quatd(angle: angle*progress, axis: simd_normalize(axis))
             for tile in mesh.tiles {
-                let height = simd_dot(tile.center,axis)
+                let height = simd_dot(tile.anchor,axis)
                 if let projected = projection.tile(tile, rotation: (low...high).contains(height) ? rotation : nil) { drawn.append(projected) }
             }
-            for (i, cut) in (motion.cuts ?? []).enumerated() where !cut.isEmpty {
+            for (i, cut) in (motion.cuts ?? []).enumerated() where !cut.isEmpty && state.mirror == nil {
                 let points = vectors(cut), normal = i == 0 ? axis : -axis
                 if let fixed = projection.tile(.init(-1, points, normal), rotation:nil) { drawn.append(fixed) }
                 if let moving = projection.tile(.init(-1, points, -normal), rotation:rotation) { drawn.append(moving) }
@@ -232,7 +238,10 @@ struct PuzzleBoard: View {
         let width: Double = mesh.tiles.count > 2100 ? 0.5 : mesh.tiles.count > 250 ? 0.8 : 2.0
         for tile in drawn {
             let path = tile.path
-            guard tile.id >= 0, state.codes.indices.contains(tile.id) else { context.fill(path, with:.color(darkInk)); continue }
+            guard tile.id >= 0, state.codes.indices.contains(tile.id) else {
+                context.fill(path, with:.color(state.mirror == nil ? darkInk : rgb(0x777e86)))
+                continue
+            }
             context.fill(path, with:.color(color(state.codes[tile.id], colors:colors)))
             context.fill(path, with:.color(.black.opacity(max(0, (1 - tile.facing)*0.20))))
             context.stroke(path, with:.color(darkInk), style:StrokeStyle(lineWidth: width, lineJoin:.round))
@@ -241,6 +250,7 @@ struct PuzzleBoard: View {
     }
 
     private func adorn(_ context: GraphicsContext, _ id: Int, _ points: [CGPoint], _ state: BoardState) {
+        if state.marks.isEmpty && state.art.isEmpty && puzzle.id != "mirror" { return }
         let center = points.reduce(CGPoint.zero) { CGPoint(x:$0.x+$1.x/Double(points.count), y:$0.y+$1.y/Double(points.count)) }
         if let mark = state.marks[id] {
             context.draw(Text(mark).font(.caption2.monospaced().bold()).foregroundStyle(darkInk), at:center)
