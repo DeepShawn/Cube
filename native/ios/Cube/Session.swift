@@ -12,7 +12,6 @@ struct BoardState {
 
 struct BoardTurn {
     let before: BoardState
-    let after: BoardState
     let motion: TurnMotion
     let start: Date
     let end: Date
@@ -45,9 +44,10 @@ struct BoardTurn {
         var upcoming: [BoardTurn] = []
         for (state, motion) in frames {
             let long = motion.flip == true || motion.token?.hasSuffix("2") == true
-            let duration = fast ? (long ? 0.155 : 0.115) : max(0.14, (long ? 0.47 : 0.365) / (1 + Double(turns.count) * 0.15))
+            let duration = motion.token?.hasPrefix("pin:") == true ? 0.22 :
+                fast ? (long ? 0.155 : 0.115) : max(0.14, (long ? 0.47 : 0.365) / (1 + Double(turns.count) * 0.15))
             let end = start.addingTimeInterval(duration)
-            upcoming.append(BoardTurn(before: before, after: state, motion: motion, start: start, end: end))
+            upcoming.append(BoardTurn(before: before, motion: motion, start: start, end: end))
             before = state
             start = end
         }
@@ -130,7 +130,7 @@ struct BoardTurn {
         definition = loaded
         puzzle = selected
         lessons = learned
-        course = learned.first.map { Walkthrough($0, initial: appearance($0.start)) }
+        course = learned.first.map { Walkthrough($0, initial: appearance($0.start, pins: reviewPins)) }
         pins = []
         a = loaded.solved
         b = loaded.solved
@@ -159,6 +159,7 @@ struct BoardTurn {
     }
 
     private var hasMechanism: Bool { definition.scene?.kind != nil }
+    private var reviewPins: Set<String> { puzzle.id == "clock" ? ["UL", "DL"] : [] }
 
     func appearance(_ state: String, pins: Set<String> = [], withMechanism: Bool = true) -> BoardState {
         var value = BoardState(state)
@@ -242,6 +243,10 @@ struct BoardTurn {
     }
 
     func turn(_ move: String) {
+        if puzzle.id == "clock", move.hasPrefix("pin:") {
+            togglePin(String(move.dropFirst(4)))
+            return
+        }
         do {
             let next: String = try rules.read("turn", puzzle.id, [state, move])
             let motion = try turnMotion(move, from: state, pins: pins)
@@ -270,8 +275,11 @@ struct BoardTurn {
     }
 
     func togglePin(_ pin: String) {
-        if pins.contains(pin) { pins.remove(pin) } else { pins.insert(pin) }
-        playBoard.final = appearance(state, pins: pins)
+        do {
+            let motion = try turnMotion("pin:" + pin, from: state, pins: pins)
+            if pins.contains(pin) { pins.remove(pin) } else { pins.insert(pin) }
+            playBoard.display(appearance(state, pins: pins), motion: motion)
+        } catch { notice = error.localizedDescription }
     }
 
     func seek(_ delta: Int) {
@@ -291,7 +299,7 @@ struct BoardTurn {
     func lesson(_ index: Int) {
         guard lessons.indices.contains(index) else { return }
         let lesson = lessons[index]
-        course = Walkthrough(lesson, initial: appearance(lesson.start))
+        course = Walkthrough(lesson, initial: appearance(lesson.start, pins: reviewPins))
     }
 
     func replay(_ item: Walkthrough, to target: Int, animate: Bool = true) {
@@ -303,7 +311,7 @@ struct BoardTurn {
             if target == item.step + 1 || target == item.step - 1 {
                 let move: String = target > item.step ? moves[item.step] : try rules.read("inverse", puzzle.id, [moves[target]])
                 state = try rules.read("turn", puzzle.id, [item.state, move])
-                if animate { motion = try turnMotion(move, from: item.state) }
+                if animate { motion = try turnMotion(move, from: item.state, pins: reviewPins) }
             } else if target == moves.count {
                 state = item.lesson.target
             } else if target == 0 {
@@ -313,7 +321,7 @@ struct BoardTurn {
             }
             item.step = target
             item.state = state
-            item.board.display(appearance(state), motion: motion)
+            item.board.display(appearance(state, pins: reviewPins), motion: motion)
         } catch { notice = error.localizedDescription; item.playing = false }
     }
 
@@ -396,7 +404,8 @@ struct BoardTurn {
             switch result {
             case .success(let moves):
                 self.solveMessage = moves.isEmpty ? "起点与目标相同。" : "找到 \(moves.count) 步解法。"
-                self.answer = Walkthrough(Lesson(title:"解法回放", text:"", moves:moves, start:first, target:goal), initial:self.appearance(first))
+                self.answer = Walkthrough(Lesson(title:"解法回放", text:"", moves:moves, start:first, target:goal),
+                                          initial:self.appearance(first, pins:self.reviewPins))
             case .failure(let error): self.solveMessage = error.localizedDescription
             }
         }

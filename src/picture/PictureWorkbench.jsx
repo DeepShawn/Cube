@@ -23,7 +23,6 @@ import {
   pictureError,
   solvePicture,
 } from "./rules.js";
-import "./picture.css";
 
 const faces = [...FACES];
 const options = faces.map((f) => ({ value: f, label: FACE_NAMES[f] }));

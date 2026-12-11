@@ -11,7 +11,7 @@ const views = {
 };
 export default function MechanismScene({id,pins=noPins,onPick,...props}) {
   const [focus,setFocus]=useState('-1');
-  const meshFor=useCallback((state,move)=>mechanismMesh(id,state,move,pins),[id,pins]);
+  const meshFor=useCallback((state,move,raised)=>mechanismMesh(id,state,move,raised??pins),[id,pins]);
   const view=views[id];
   return <>
     {onPick&&view&&<Select aria-label="录入视角" value={focus} onValueChange={setFocus}

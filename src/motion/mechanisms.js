@@ -70,8 +70,9 @@ const clockGroups = ['UL','U','UR','L','ALL','R','DL','D','DR'];
 function clockScene(state, move, pins) {
   const builder = scene('clock'), {face, drive} = builder;
   const flip = move === 'y2';
+  const pin = move?.startsWith('pin:') ? move.slice(4) : null;
   const whole = flip ? drive(Y,Math.PI) : -1;
-  const ticks = move && !flip ? clockTurnDeltas(move) : [];
+  const ticks = move && !flip && !pin ? clockTurnDeltas(move) : [];
   const shell = Array.from({length:24},(_,i) => {
     const a = turn*i/24, x = Math.cos(a), y = Math.sin(a);
     return [.59*Math.sign(x)+.18*x,.59*Math.sign(y)+.18*y,.132];
@@ -84,9 +85,12 @@ function clockScene(state, move, pins) {
       const index = side*9+i, x = (i%3-1)*.465*sign, y = (1-Math.floor(i/3))*.465;
       const pick = {pick:index, move:side ? '' : clockGroups[i]+'1+', group:whole,kind:'dial'};
       const raised = [x,y,sign*.158];
-      cylinder(builder,raised,normal,.215,.035,{front:'#132b36',side:'#324957'},pick,24);
-      const dial = [x,y,sign*.171];
-      face(disc(dial,normal,.191,24), normal, '#f4e8cb', pick);
+      cylinder(builder,raised,normal,.215,.035,{front:'#f4e8cb',side:'#132b36'},pick,24);
+      const dial = [x,y,sign*.172], rim=disc(dial,normal,.216,24), trim=disc(dial,normal,.192,24);
+      for(let j=0;j<rim.length;j++){
+        const next=(j+1)%rim.length;
+        face([rim[j],rim[next],trim[next],trim[j]],normal,'#132b36',pick);
+      }
       for (let n = 0; n < 12; n++) {
         const bearing = n*turn/12;
         const tick = (radius, width) => plane([x,y,sign*.175],horizontal,Y,
@@ -108,14 +112,16 @@ function clockScene(state, move, pins) {
     const tick = ticks[[0,2,6,8][i]] ?? 0;
     const wheel = tick ? drive(Z,-tick*turn/12,pivot) : whole;
     cylinder(builder,[x,y,.123],Z,.118,.246,{front:'#82a09f',side:'#597779'},{group:wheel,kind:'wheel'},20);
-    for(let j=0;j<10;j++) {
-      const a = turn*j/10;
+    for(let j=0;j<12;j++) {
+      const a = turn*j/12;
       box(builder,[x+.117*Math.sin(a),y+.117*Math.cos(a),0],[.013,.013,.085],
         {front:'#9cb8b1',side:'#809e99'},{group:wheel,kind:'wheel'});
     }
-    const py = y*.47, px = x*.47, raised = pins.includes(pinNames[i]);
-    cylinder(builder,[px,py,raised?.231:.181],Z,.039,.054,{front:'#eac36a',side:'#aa7940'},{group:whole,kind:'pin'},12);
-    cylinder(builder,[px,py,raised?-.181:-.231],scale(Z,-1),.039,.054,{front:'#eac36a',side:'#aa7940'},{group:whole},12);
+    const name=pinNames[i], py=y*.47, px=x*.47, raised=pins.includes(name);
+    const group=pin===name ? drive(Z,0,origin,[0,0,raised?-.05:.05],2) : whole;
+    const part={group,move:'pin:'+name,kind:'pin'};
+    cylinder(builder,[px,py,raised?.231:.181],Z,.039,.054,{front:'#eac36a',side:'#aa7940'},part,12);
+    cylinder(builder,[px,py,raised?-.181:-.231],scale(Z,-1),.039,.054,{front:'#eac36a',side:'#aa7940'},part,12);
   }
   return builder.mesh;
 }
@@ -182,7 +188,7 @@ function gearScene(state, move) {
   for(const [i, corner] of cornerNames.entries()) {
     const signs = [corner.includes('R')?1:-1,corner.includes('U')?1:-1,corner.includes('F')?1:-1];
     const normal = unit(signs), at = scale(signs,.271);
-    const pivot = add(at,scale(normal,.375));
+    const pivot = add(at,scale(normal,.456));
     const drift = split ? scale(split,.18*Math.sign(dot(split,signs))) : origin;
     const mount = split ? drive(normal,0,pivot,drift,1) : -1;
     const spin = move ? drive(normal,-deltas[i]*turn/teeth[i],pivot,drift,split ? 1 : 0) : -1;
@@ -220,8 +226,8 @@ const clamp = t => Math.max(0,Math.min(1,t));
 export function rigidTransform(transform, progress) {
   if (!transform) return {point:v=>v,normal:v=>v};
   const {axis,angle,pivot,drift,phase} = transform;
-  const shifted = phase ? Math.min(clamp(progress/.22),clamp((1-progress)/.22)) : 0;
-  const amount = phase ? clamp((progress-.18)/.64) : progress;
+  const shifted = phase===2 ? progress : phase===1 ? Math.min(clamp(progress/.22),clamp((1-progress)/.22)) : 0;
+  const amount = phase===1 ? clamp((progress-.18)/.64) : progress;
   const rotate = rotation(axis,angle*amount);
   const offset = add(pivot,scale(drift,shifted));
   return {point:v=>add(rotate(add(v,scale(pivot,-1))),offset),normal:rotate};

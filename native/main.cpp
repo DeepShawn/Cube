@@ -25,6 +25,7 @@
 #include <mutex>
 #include <QSignalBlocker>
 #include <QTimer>
+#include <QVariantAnimation>
 #include <algorithm>
 #include <stdexcept>
 #include <QtConcurrent>
@@ -133,7 +134,9 @@ public:
     }
     void reset(const QString &puzzle,const QVariantMap& def,const QString &state,const QStringList& seq,const QString& goal){
         timer.stop();id=puzzle;at=0;moves=seq;first=current=state;last=goal;
-        board->configure(id,def);refresh();
+        board->configure(id,def);
+        if(id=="clock")board->setPins("UL,DL");
+        refresh();
     }
     void stop(){timer.stop();refresh({},false);}
 };
@@ -226,6 +229,9 @@ class Window final : public QWidget {
         return motion;
     }
     void onTurn(const QString &m) {
+        if(id=="clock"&&m.startsWith("pin:")){
+            for(auto *pin:pins)if(pin->text()==m.mid(4)){pin->toggle();return;}
+        }
         if(!legal.contains(m)&&id!="clock")return;
         QString next;
         try { next=rules.call("turn",id,{state,m}).toString(); }
@@ -449,7 +455,16 @@ class Window final : public QWidget {
             auto *pin=new md::MdCheckBox(name);pin->setAccessibleName(name);
             auto *group=new QVBoxLayout;group->setSpacing(0);group->addWidget(label(name),0,Qt::AlignHCenter);group->addWidget(pin,0,Qt::AlignHCenter);
             pinRow->addLayout(group);pins<<pin;
-            connect(pin,&QCheckBox::toggled,this,[this]{if(id=="clock")playBoard->setPins(clockPins());});
+            connect(pin,&QCheckBox::toggled,this,[this,name](bool checked){
+                if(id!="clock")return;
+                const auto after=clockPins();
+                auto before=after.split(',',Qt::SkipEmptyParts);
+                if(checked)before.removeAll(name);else before<<name;
+                auto motion=rules.call("motion",id,{"pin:"+name}).toMap();
+                motion["pinsBefore"]=before.join(',');
+                playBoard->showState(state,motion);
+                playBoard->setPins(after);
+            });
         }
         auto *wheels=line(pinBox);wheel=new ChoiceField("转轮");wheel->addItems({"UL","UR","DL","DR"});wheels->addWidget(wheel);
         for(int n:{-1,1})button(wheels,n<0?"转轮 −1":"转轮 +1",[this,n]{
@@ -523,17 +538,27 @@ public:
                 if(action->isVisible()&&action->isEnabled()&&action->text()==text){action->click();return true;}
             return false;
         };
+        const auto observeTurn=[&](QWidget *pane,const QString &move){
+            auto *animation=playBoard->findChild<QVariantAnimation*>("puzzleTurn");
+            const auto start=playBoard->grab().toImage();
+            if(!animation||!clickAction(pane,move)||animation->state()!=QAbstractAnimation::Running){
+                qWarning()<<"Could not start the rendered turn"<<id<<move;
+                return false;
+            }
+            animation->setCurrentTime(animation->duration()/2);
+            const auto middle=playBoard->grab().toImage();
+            animation->setCurrentTime(animation->duration());
+            if(middle==start||middle==playBoard->grab().toImage()){
+                qWarning()<<"Missing distinct intermediate geometry"<<id<<move;
+                return false;
+            }
+            return !save||middle.save(QDir(folder).filePath(id+"-mid-turn.png"));
+        };
         catalog->setCurrentIndex(catalog->findData("333"));
         tabs->tabAt(0)->click();
         auto *practicePage=pages->widget(0);
         if(!practicePage->isVisible()||!clickAction(practicePage,"复位"))return false;
-        const QImage beforeTurn=playBoard->grab().toImage();
-        if(!clickAction(practicePage,"R")||pos!=1||state==solved)return false;
-        const auto pump=[](int ms){QEventLoop loop;QTimer::singleShot(ms,&loop,&QEventLoop::quit);loop.exec();};
-        pump(90);
-        const QImage midTurn=playBoard->grab().toImage();
-        pump(370);
-        if(midTurn==beforeTurn||midTurn==playBoard->grab().toImage()||!clickAction(practicePage,"撤销")||state!=solved)return false;
+        if(!observeTurn(practicePage,"R")||pos!=1||state==solved||!clickAction(practicePage,"撤销")||state!=solved)return false;
         const auto viewActions=playBoard->findChildren<md::MdButton*>();
         if(viewActions.size()!=3)return false;
         for(auto *action:viewActions)action->click();
@@ -547,6 +572,9 @@ public:
         for(const auto &model:QStringList{"333","222","pyram","clock","sq1","mirror","band222","gearshift","picture"}){
             const int i=catalog->findData(model);if(i<0)return false;catalog->setCurrentIndex(i);QApplication::processEvents();
             if(lessons.isEmpty()||!snapshot(model+"-practice"))return false;
+            if(model=="clock"&&!observeTurn(practicePage,"y2"))return false;
+            if(model=="sq1"&&!observeTurn(practicePage,"/"))return false;
+            if(model=="gearshift"&&!observeTurn(practicePage,"U"))return false;
             for(auto *scroll:findChildren<QScrollArea*>())if(scroll->isVisible()&&scroll->widget()->width()>scroll->viewport()->width()+1)return false;
             tabs->setCurrentIndex(1);showCourse(0);
             if(!snapshot(model+"-lesson"))return false;
@@ -606,8 +634,10 @@ int main(int argc,char **argv){
             for(const auto &entry:engine.call("catalog").toList()){
                 const QString id=entry.toMap()["id"].toString();const auto d=engine.call("definition",id).toMap();const QString solved=d["solved"].toString();
                 const auto moves=Rules::strings(d["moves"]);if(moves.isEmpty())return 2;
-                const auto motion=engine.call("motion",id,{moves.first()}).toMap();
-                if(motion["axis"].toList().size()!=3&&motion["deltas"].toList().isEmpty()&&!motion["flip"].toBool())return 8;
+                const auto scene=d["scene"].toMap();
+                const auto motion=engine.call("motion",id,{moves.first(),solved}).toMap();
+                const bool rigid=motion["axis"].toList().size()==3||!motion["rig"].toMap()["transforms"].toList().isEmpty();
+                if(scene["polygons"].toList().isEmpty()||!rigid){qWarning()<<"Missing rigid motion"<<id;return 8;}
                 QString scrambled=solved;
                 const auto mix=id.startsWith("pg-")?QStringList{moves.first()}:Rules::strings(engine.call("scramble",id));
                 for(const auto &m:mix)scrambled=engine.call("turn",id,{scrambled,m}).toString();

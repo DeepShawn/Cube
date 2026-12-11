@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { Button, Select, Switch } from "../ui.jsx";
-import { PIN_NAMES, clockWheel, flipPins } from "./clock-rules.js";
+import { PIN_NAMES, clockWheel } from "./clock-rules.js";
 const pinLabels = { UL: "左上", UR: "右上", DL: "左下", DR: "右下" };
 const hours = Array.from({ length: 12 }, (_, i) => i);
 const hourLabel = (n) => String(n || 12);
@@ -43,12 +43,7 @@ export function ClockControls({ move, pins, setPins }) {
             {pinLabels[k]}轮
           </Button>
         ))}
-        <Button
-          onClick={() => {
-            move(["y2"]);
-            setPins(flipPins(pins));
-          }}
-        >
+        <Button onClick={() => move(["y2"])}>
           翻面 y2
         </Button>
       </div>

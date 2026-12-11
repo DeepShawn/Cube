@@ -8,6 +8,8 @@ import {
   editClockDial,
   solveClock,
   validateClock,
+  flipPins,
+  PIN_NAMES,
 } from "./clock-rules.js";
 import {
   squareSolved,
@@ -51,6 +53,7 @@ function practiceBoard(id) {
     start = scramble.reduce(spec.move, spec.solved());
   return { history: [start], actions: [], offset: 0, scramble, ranked: true };
 }
+const reviewPins = ['UL','DL'];
 function Review({ spec, origin, moves, onPractice }) {
   const [n, setN] = useState(0),
     [run, setRun] = useState(false),
@@ -76,7 +79,7 @@ function Review({ spec, origin, moves, onPractice }) {
   };
   return (
     <>
-      <MechanismScene id={spec.id} state={frames[n]} transition={transition} />
+      <MechanismScene id={spec.id} state={frames[n]} transition={transition} pins={reviewPins}/>
       <p className="lesson-progress" aria-live="polite">
         {n} / {moves.length} 步 · {end ? "已到达目标" : "下一步 " + moves[n]}
       </p>
@@ -279,6 +282,23 @@ function Workbench({ id, tab, onRecord, player, onNavigate }) {
     [board, setBoard] = useState(() => practiceBoard(id)),
     timing = useRef(null), [pins,setPins]=useState(["UL"]);
   const current = board.history[board.offset];
+  function reflectPins(batch) {
+    if(id!=='clock')return batch;
+    let next = pins;
+    const steps = batch.steps.map(step => {
+      const beforeDetail = next;
+      if (step.move === 'y2') next = flipPins(next);
+      return {...step,beforeDetail,afterDetail:next};
+    });
+    if (pins !== next) setPins(next);
+    return {...batch,steps};
+  }
+  function changePins(next) {
+    const pin = PIN_NAMES.find(name => pins.includes(name) !== next.includes(name));
+    if (!pin) return;
+    setPins(next);
+    setBoard({...board,transition:{from:current,to:current,move:'pin:'+pin,duration:220,beforeDetail:pins,afterDetail:next}});
+  }
   function replace(next) {
     timing.current = null;
     setBoard(next);
@@ -292,12 +312,13 @@ function Workbench({ id, tab, onRecord, player, onNavigate }) {
     const next = shuffle ? practiceBoard(id) : {history:[solved],actions:[],offset:0,scramble:[],ranked:false};
     const known = board.scramble.length || spec.eq(board.history[0],solved);
     const trace = known ? [...board.scramble,...board.actions.slice(0,board.offset).flat()] : null;
-    replace({...next,transition:rearrange(current,solved,trace ? spec.inverse(trace) : null,next.scramble,spec.move)});
+    replace({...next,transition:reflectPins(rearrange(current,solved,trace ? spec.inverse(trace) : null,next.scramble,spec.move))});
   }
   function apply(moves) {
-    const transition = turnSteps(current, moves, spec.move);
-    const next = transition.at(-1)?.to;
+    const steps = turnSteps(current, moves, spec.move);
+    const next = steps.at(-1)?.to;
     if (!next) return;
+    const transition = reflectPins({steps});
     if (spec.eq(current, next)) {setBoard({...board, transition});return;}
     if (board.ranked && !timing.current)
       timing.current = {
@@ -327,7 +348,7 @@ function Workbench({ id, tab, onRecord, player, onNavigate }) {
   function seek(delta) {
     const offset = board.offset + delta;
     const moves = delta > 0 ? board.actions[board.offset] : spec.inverse(board.actions[offset]);
-    replace({...board, offset, ranked:false, transition:turnSteps(current,moves,spec.move)});
+    replace({...board, offset, ranked:false, transition:reflectPins({steps:turnSteps(current,moves,spec.move)})});
   }
   if (tab === "learn")
     return <Tutorial id={id} spec={spec} onPractice={takeOver} />;
@@ -350,12 +371,17 @@ function Workbench({ id, tab, onRecord, player, onNavigate }) {
           </span>
         </div>
         <MechanismScene id={id} state={current} transition={board.transition} pins={pins}
-          onTurn={move=>{if(move!=="/"||canSlash(current))apply([move]);}} />
+          onTurn={move=>{
+            if(move.startsWith("pin:")){
+              const name=move.slice(4);
+              changePins(pins.includes(name)?pins.filter(p=>p!==name):[...pins,name]);
+            }else if(move!=="/"||canSlash(current))apply([move]);
+          }}/>
       </Card>
       <div className="sidebar">
         <Card className="panel">
           <h2>{id === "clock" ? "拨针与齿轮" : "转层与切片"}</h2>
-          <spec.Controls state={current} move={apply} pins={pins} setPins={setPins} />
+          <spec.Controls state={current} move={apply} pins={pins} setPins={changePins} />
           <div className="inline-controls">
             <Button
               disabled={!board.offset}

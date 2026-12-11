@@ -14,11 +14,12 @@
 #include <QtMath>
 #include <algorithm>
 #include <deque>
+#include <optional>
 #include "widgets/MdButton.h"
 
 namespace {
 constexpr double Lens = 3.15;
-constexpr double Inset = .81;
+constexpr double Inset = .86;
 constexpr auto dot = QVector3D::dotProduct;
 
 struct Surface {
@@ -48,7 +49,7 @@ Surface surface(int index, const QVariantList &coordinates, QVector3D normal) {
 struct Drive {
     QVector3D axis, pivot, drift;
     double angle;
-    bool slides;
+    int phase;
 };
 
 struct Rigid {
@@ -98,7 +99,7 @@ Mesh readMesh(const QVariantMap &data) {
     for(const auto &item:data["transforms"].toList()){
         const auto drive=item.toMap();
         mesh.drives.push_back({vector(drive["axis"].toList()),vector(drive["pivot"].toList()),vector(drive["drift"].toList()),
-                               drive["angle"].toDouble(),drive["phase"].toBool()});
+                               drive["angle"].toDouble(),drive["phase"].toInt()});
     }
     return mesh;
 }
@@ -118,6 +119,91 @@ QColor color(QChar face, bool pyramid) {
 QColor lit(QColor color, float light) {
     const auto channel=[light](float value){return std::min(1.f,value*light);};
     return QColor::fromRgbF(channel(color.redF()),channel(color.greenF()),channel(color.blueF()));
+}
+
+struct Projection {
+    const Surface *tile;
+    QPolygonF outline;
+    QPointF center;
+    float light,depth;
+    double distance,camera,across,down;
+    double ray(QPointF sample,QPointF origin,double scale) const {
+        const auto p=(sample-origin)/scale;
+        return distance/(camera-p.x()*across-p.y()*down);
+    }
+};
+
+std::optional<QPointF> overlap(const QPolygonF &a,const QPolygonF &b,QPointF middle) {
+    const auto inside=[](const QPolygonF &p,QPointF point){return p.containsPoint(point,Qt::OddEvenFill);};
+    if(inside(a,middle)&&inside(b,middle))return middle;
+    for(const auto &p:a)if(inside(b,p))return p;
+    for(const auto &p:b)if(inside(a,p))return p;
+    const auto cross=[](QPointF u,QPointF v){return u.x()*v.y()-u.y()*v.x();};
+    for(int i=0;i<a.size();++i){
+        const auto p=a[i],dx=a[(i+1)%a.size()]-p;
+        for(int j=0;j<b.size();++j){
+            const auto q=b[j],dy=b[(j+1)%b.size()]-q;
+            const double denom=cross(dx,dy);
+            if(std::abs(denom)<1e-9)continue;
+            const auto s=cross(q-p,dy)/denom,t=cross(q-p,dx)/denom;
+            if(s>1e-6&&s<1-1e-6&&t>1e-6&&t<1-1e-6)return p+dx*s;
+        }
+    }
+    return {};
+}
+
+QList<int> surfaceOrder(QList<Projection> &surfaces,QPointF origin,double scale) {
+    std::stable_sort(surfaces.begin(),surfaces.end(),[](const Projection &a,const Projection &b){return a.depth<b.depth;});
+    QList<QRectF> bounds;
+    for(const auto &surface:surfaces)bounds.push_back(surface.outline.boundingRect());
+    QList<QList<int>> behind(surfaces.size());
+    QList<int> marks(surfaces.size(),-1);
+    QHash<int,QList<int>> bins;
+    const bool dense=surfaces.size()>2200;
+    const double binSize=scale/(dense?10:5), margin=scale*.00025;
+    const auto large=[&](const QRectF &r){return r.width()*r.height()>scale*scale*.025;};
+    const auto order=[&](int i,int j) {
+        if(marks[j]==i)return;
+        marks[j]=i;
+        const auto area=bounds[i].intersected(bounds[j]);
+        if(area.width()<margin||area.height()<margin)return;
+        const auto sample=overlap(surfaces[i].outline,surfaces[j].outline,area.center());
+        if(!sample)return;
+        const double a=surfaces[i].ray(*sample,origin,scale),b=surfaces[j].ray(*sample,origin,scale);
+        if(a<=0||b<=0)return;
+        if(a>b+.000002)behind[j].push_back(i);
+        else if(b>a+.000002)behind[i].push_back(j);
+    };
+    const auto cells=[&](const QRectF &r,const auto &visit) {
+        for(int x=std::floor((r.left()-origin.x())/binSize);x<=std::floor((r.right()-origin.x())/binSize);++x)
+            for(int y=std::floor((r.top()-origin.y())/binSize);y<=std::floor((r.bottom()-origin.y())/binSize);++y)
+                visit(x*1024+y);
+    };
+    for(int i=0;i<bounds.size();++i){
+        if(dense&&!large(bounds[i]))continue;
+        cells(bounds[i],[&](int cell){
+            auto &entries=bins[cell];
+            for(int j:entries)order(i,j);
+            entries.push_back(i);
+        });
+    }
+    if(dense)for(int i=0;i<bounds.size();++i){
+        if(large(bounds[i]))continue;
+        cells(bounds[i],[&](int cell){
+            const auto entries=bins.constFind(cell);
+            if(entries!=bins.cend())for(int j:*entries)order(i,j);
+        });
+    }
+    QList<int> result;
+    QList<bool> done(surfaces.size(),false);
+    const auto visit=[&](const auto &self,int i)->void{
+        if(done[i])return;
+        done[i]=true;
+        for(int j:behind[i])self(self,j);
+        result.push_back(i);
+    };
+    for(int i=0;i<surfaces.size();++i)visit(visit,i);
+    return result;
 }
 
 // Face-sized illustrations use the same 300-by-300 source coordinates as the
@@ -194,7 +280,6 @@ class Board::Diagram final : public QWidget {
     void drag(QPointF);
     void release(QPointF);
     const Mesh& restMesh() const {return custom.surfaces.isEmpty()?base:custom;}
-    QString shownPins() const {return pending.empty()?pins:current.motion.value("pinsAfter",pins).toString();}
 protected:
     bool event(QEvent *) override;
     void paintEvent(QPaintEvent *) override;
@@ -208,6 +293,8 @@ public:
         : QWidget(&owner), board(owner), loadPicture(std::move(picture)), loadMirror(std::move(mirror)), loadMechanism(std::move(mechanism)) {
         setAttribute(Qt::WA_AcceptTouchEvents);
         setFocusPolicy(Qt::StrongFocus);
+        animation.setParent(this);
+        animation.setObjectName("puzzleTurn");
         animation.setStartValue(0.);
         animation.setEndValue(1.);
         animation.setEasingCurve(QEasingCurve::InOutCubic);
@@ -215,11 +302,11 @@ public:
         connect(&animation,&QVariantAnimation::finished,this,[this] {
             fraction=0;
             rig={};
+            if(base.isMechanism)custom={};
             if(pending.empty())prepareState(std::move(current.state));
             else {
                 state=std::move(current.state);
-                if(base.isMechanism)custom={};
-                else prepareState(state);
+                if(!base.isMechanism)prepareState(state);
             }
             current={};
             nextAnimation();
@@ -280,7 +367,7 @@ void Board::Diagram::focusFace(int index){
 }
 void Board::Diagram::configure(QString id,const QVariantMap &definition){
     animation.stop();pending.clear();current={};fraction=0;hits.clear();selection=-1;
-    puzzle=std::move(id);dimensions=definition["dimensions"].toMap();pins.clear();
+    puzzle=std::move(id);dimensions=definition["dimensions"].toMap();pins.clear();state.clear();pictureTiles.clear();
     palette.clear();for(const auto &entry:definition["palette"].toStringList())palette<<QColor(entry);
     base=readMesh(definition["scene"].toMap());custom={};rig={};
     setAccessibleName(board.selectTile?"立体魔方录入。拖动查看各面，点按面片或用方向键选择后按回车录入。":"立体魔方。拖动或用方向键查看各面。");
@@ -290,7 +377,7 @@ void Board::Diagram::prepareState(QString next){
     const bool changed=state!=next||custom.surfaces.isEmpty();
     state=std::move(next);
     if(changed && puzzle=="mirror" && state.size()==54)custom=readMesh(loadMirror(state,dimensions));
-    else if(changed && base.isMechanism && !state.isEmpty())custom=readMesh(loadMechanism(puzzle,state,{},shownPins()));
+    else if(changed && base.isMechanism && !state.isEmpty())custom=readMesh(loadMechanism(puzzle,state,{},pins));
     if(puzzle=="picture" && state.size()==60)pictureTiles=loadPicture(state);else pictureTiles.clear();
     update();
 }
@@ -312,7 +399,7 @@ void Board::Diagram::nextAnimation(){
     const auto token=current.motion.value("token").toString();
     if(base.isMechanism)rig=readMesh(loadMechanism(puzzle,state,token,current.motion.value("pinsBefore",pins).toString()));
     const bool longTurn=current.motion.value("flip").toBool()||token.endsWith('2');
-    const int duration=current.fast?(longTurn?155:115):std::max(140,int((longTurn?470:365)/(1.+pending.size()*.15)));
+    const int duration=token.startsWith("pin:")?220:current.fast?(longTurn?155:115):std::max(140,int((longTurn?470:365)/(1.+pending.size()*.15)));
     animation.setDuration(duration);
     animation.start();
     update();
@@ -336,6 +423,7 @@ void Board::Diagram::paintEvent(QPaintEvent*){
     backdrop.setColorAt(1,QColor("#101b29"));
     p.setPen(Qt::NoPen);p.setBrush(backdrop);p.drawRoundedRect(rect(),17,17);
     const double scale=std::min(width(),height())*.435*zoom;
+    if(scale<=0)return;
     const QPointF origin=QPointF(width()/2.,height()*.475)+offset;
     p.save();
     p.translate(origin+QPointF(0,scale*.77));p.scale(scale,scale*.29);
@@ -355,22 +443,23 @@ void Board::Diagram::paintEvent(QPaintEvent*){
     QList<Rigid> drives;
     const auto unit=[](double x){return std::clamp(x,0.,1.);};
     for(const auto &drive:mesh.drives){
-        const double shift=drive.slides?std::min(unit(fraction/.22),unit((1-fraction)/.22)):0;
-        const double phase=drive.slides?unit((fraction-.18)/.64):fraction;
+        const double shift=drive.phase==2?fraction:drive.phase==1?std::min(unit(fraction/.22),unit((1-fraction)/.22)):0;
+        const double phase=drive.phase==1?unit((fraction-.18)/.64):fraction;
         drives.push_back({QQuaternion::fromAxisAndAngle(drive.axis,qRadiansToDegrees(drive.angle*phase)),drive.pivot,drive.drift*shift});
     }
-    struct Projected {const Surface *tile;QPolygonF outline;QPointF center;float light,depth;};
-    QList<Projected> painted;painted.reserve(mesh.surfaces.size()/2+4);
+    QList<Projection> painted;painted.reserve(mesh.surfaces.size()/2+4);
     const auto screen=[&](const QVector3D &position){
         return origin+QPointF(dot(position,right),dot(position,down))*(scale*Lens/(Lens-dot(position,camera)));
     };
     const auto project=[&](const Surface &tile,const Rigid &transform){
         const auto center=transform.point(tile.center),normal=transform.normal(tile.normal);
-        if(dot(normal,camera)-dot(normal,center)/Lens<=.001)return;
+        const double near=dot(normal,camera)*Lens, distance=near-dot(normal,center);
+        if(distance<=.001*Lens)return;
         QPolygonF outline;outline.reserve(tile.points.size());
         for(const auto &point:tile.points)outline<<screen(transform.point(point));
         const auto light=std::clamp(.78f+.15f*dot(normal,camera)-.19f*dot(normal,down)-.12f*dot(normal,right),.47f,1.13f);
-        painted.push_back({&tile,std::move(outline),screen(center),light,dot(center,camera)});
+        painted.push_back({&tile,std::move(outline),screen(center),light,dot(center,camera),
+                           distance,near,dot(normal,right),dot(normal,down)});
     };
     for(const auto &tile:mesh.surfaces){
         const float axial=dot(tile.anchor,axis);
@@ -389,7 +478,7 @@ void Board::Diagram::paintEvent(QPaintEvent*){
         caps<<fixed<<moving;
     }
     for(int i=0;i<caps.size();++i)project(caps[i],i%2?rotation:still);
-    std::stable_sort(painted.begin(),painted.end(),[](const Projected &a,const Projected &b){return a.depth<b.depth;});
+    const auto order=surfaceOrder(painted,origin,scale);
 
     hits.clear();
     QStringList marks;
@@ -404,7 +493,8 @@ void Board::Diagram::paintEvent(QPaintEvent*){
         }
     }
     const bool plateDetail=!mesh.isMechanism&&mesh.plates<2200;
-    for(const auto &item:painted){
+    for(int slot:order){
+        const auto &item=painted[slot];
         const auto &tile=*item.tile;
         const auto i=tile.index;
         const bool fixed=tile.fill.isValid();
@@ -420,7 +510,7 @@ void Board::Diagram::paintEvent(QPaintEvent*){
         p.setPen(QPen(fixed?QColor(16,26,36,75):plateDetail?QColor(235,245,252,92):QColor("#283446"),
                       fixed?.40:plateDetail?.82:.61,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
         p.drawPolygon(outline);
-        if(tile.pick>=0&&(board.turn||board.selectTile)){
+        if((tile.pick>=0&&board.selectTile)||(board.turn&&!tile.move.isEmpty())){
             QPainterPath path;path.addPolygon(item.outline);path.closeSubpath();
             hits.push_back({tile.pick,tile.move,std::move(path),item.center});
             if(selection==tile.pick&&board.selectTile){

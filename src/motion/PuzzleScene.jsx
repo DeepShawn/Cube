@@ -1,6 +1,6 @@
 import React, {useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {center, dot, rotation, scale as scaled, vertices} from './geometry.js';
-import {inert, lens, plateInset, shade, solidScene} from './solids.js';
+import {inert, lens, plateInset, shade, solidScene, surfaceOrder} from './solids.js';
 import {rigidTransform} from './mechanisms.js';
 import {useTurnAnimation} from './useTurnAnimation.js';
 import {IconButton} from '../ui.jsx';
@@ -24,15 +24,17 @@ function pathOf(points) {
 }
 function project(tile, view, transform = inert) {
   const position=transform.point(tile.center), normal=transform.normal(tile.normal);
-  const facing=dot(normal,view.forward)-dot(normal,position)/lens;
-  if(facing<=.001)return null;
+  const camera=dot(normal,view.forward)*lens;
+  const distance=camera-dot(normal,position), across=dot(normal,view.right), down=dot(normal,view.down);
+  if(distance<=.001*lens)return null;
   const xy=tile.points.map(p=>{
     const v=transform.point(p), depth=dot(v,view.forward), size=lens/(lens-depth);
     return [dot(v,view.right)*size,dot(v,view.down)*size];
   });
   const depth=dot(position,view.forward);
   const x=dot(position,view.right)*lens/(lens-depth), y=dot(position,view.down)*lens/(lens-depth);
-  return {...tile,xy,x,y,path:pathOf(xy),depth,light:shade(normal,view.right,scaled(view.down,-1),view.forward)};
+  const ray=(x,y)=>distance/(camera-x*across-y*down);
+  return {...tile,xy,x,y,path:pathOf(xy),depth,ray,light:shade(normal,view.right,scaled(view.down,-1),view.forward)};
 }
 function surfaces(scene) {
   const result=scene.polygons.map((polygon,id)=>{
@@ -46,11 +48,10 @@ function surfaces(scene) {
   }
   return result;
 }
-function sorted(tiles) {return tiles.filter(Boolean).sort((a,b)=>a.depth-b.depth);}
 function animatedProjection(view, tiles, base, scene, motion, progress) {
   if (scene.transforms?.length) {
     const groups=scene.transforms.map(t=>rigidTransform(t,progress));
-    return sorted(tiles.map(t=>project(t,view,groups[t.group]??inert)));
+    return surfaceOrder(tiles.map(t=>project(t,view,groups[t.group]??inert)));
   }
   if(!motion || !progress || progress===1)return base;
   const {axis,angle,low,high,cuts}=motion;
@@ -63,7 +64,7 @@ function animatedProjection(view, tiles, base, scene, motion, progress) {
     const points=vertices(cut), cap={id:-1,pick:-1,fill:'#394859',normal:scaled(axis,index?-1:1),points,center:center(points)};
     result.push(project(cap,view),project({...cap,normal:scaled(cap.normal,-1)},view,transform));
   });
-  return sorted(result);
+  return surfaceOrder(result);
 }
 function motionFor(scene,move) {
   const [name,power]=Array.isArray(move)?move:[move,1];
@@ -85,13 +86,16 @@ export default function PuzzleScene({scene,meshFor,state,palette,title,transitio
   focus=-1,protectedPick,swipe=false,colorOf=stickerColor,home=HOME,referenceNormals,selectLabel}) {
   const [pose,setPose]=useState(home), [selected,setSelected]=useState(-1);
   const canvas=useRef(null), drag=useRef(null), draw=useRef(null), screen=useRef(null);
+  const fingers=useRef(new Map()), pinch=useRef(null);
   const frame=useTurnAnimation(transition);
   const shown=frame&&frame.progress<1?frame.from:frame?.to??state;
-  const geometry=useMemo(()=>solidScene(meshFor?meshFor(shown,frame&&frame.progress<1?frame.move:null):scene),[scene,meshFor,shown,frame?.move,frame?.progress===1]);
+  const meshMove=frame&&frame.progress<1?frame.move:null;
+  const detail=frame?.progress===1?frame.afterDetail:frame?.beforeDetail;
+  const geometry=useMemo(()=>solidScene(meshFor?meshFor(shown,meshMove,detail):scene),[scene,meshFor,shown,meshMove,detail]);
   const motion=frame&&motionFor(geometry,frame.move);
   const tiles=useMemo(()=>surfaces(geometry),[geometry]);
-  const view=useMemo(()=>camera(pose),[pose]);
-  const base=useMemo(()=>sorted(tiles.map(tile=>project(tile,view))),[tiles,view]);
+  const view=useMemo(()=>camera(pose),[pose.yaw,pose.pitch]);
+  const base=useMemo(()=>surfaceOrder(tiles.map(tile=>project(tile,view))),[tiles,view]);
   const visible=animatedProjection(view,tiles,base,geometry,motion,frame?.progress??0);
   const labels=marks?.(shown);
   const selectable=t=>t.pick>=0&&!protectedPick?.(t.pick);
@@ -108,7 +112,8 @@ export default function PuzzleScene({scene,meshFor,state,palette,title,transitio
       if(element.height!==Math.round(h*dpr))element.height=Math.round(h*dpr);
       const ctx=element.getContext('2d');
       ctx.resetTransform();ctx.clearRect(0,0,element.width,element.height);
-      ctx.setTransform(dpr*k,0,0,dpr*k,dpr*w/2,dpr*h*.475);
+      const x=w/2+(pose.x??0), y=h*.475+(pose.y??0);
+      ctx.setTransform(dpr*k,0,0,dpr*k,dpr*x,dpr*y);
       ctx.save();ctx.translate(0,.77);ctx.scale(1,.29);
       const shadow=ctx.createRadialGradient(0,0,0,0,0,.82);
       shadow.addColorStop(0,'rgba(0,0,0,.62)');shadow.addColorStop(1,'rgba(0,0,0,0)');
@@ -137,10 +142,10 @@ export default function PuzzleScene({scene,meshFor,state,palette,title,transitio
         }
         if(onPick&&selected===tile.pick&&selected>=0){ctx.lineWidth=2/k;ctx.strokeStyle='#effaff';ctx.stroke(plate);}
       }
-      screen.current={visible,k,x:w/2,y:h*.475};
+      screen.current={visible,k,x,y};
     }
     draw.current=render;render();
-  },[visible,shown,palette,decorate,labels,pose.zoom,geometry,colorOf,selected,onPick]);
+  },[visible,shown,palette,decorate,labels,pose,geometry,colorOf,selected,onPick]);
   useLayoutEffect(()=>{
     const observer=new ResizeObserver(()=>draw.current?.());
     observer.observe(canvas.current);
@@ -154,12 +159,38 @@ export default function PuzzleScene({scene,meshFor,state,palette,title,transitio
     const found=visible.findLast(t=>ctx.isPointInPath(t.path,(e.clientX-bounds.left-x)/k,(e.clientY-bounds.top-y)/k));
     ctx.restore();return found;
   }
+  function fingerPose(){
+    const [a,b]=[...fingers.current.values()];
+    return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,distance:Math.hypot(a.x-b.x,a.y-b.y)};
+  }
   function onDown(e){
-    if(e.button!==0||drag.current)return;
+    if(e.button!==0)return;
+    if(e.pointerType==='touch'){
+      fingers.current.set(e.pointerId,{x:e.clientX,y:e.clientY});
+      e.currentTarget.setPointerCapture(e.pointerId);
+      if(fingers.current.size===2){
+        pinch.current={...fingerPose(),pose};drag.current=null;return;
+      }
+    }
+    if(drag.current||pinch.current)return;
     drag.current={id:e.pointerId,x:e.clientX,y:e.clientY,pose,moved:false,tile:hit(e)};
     e.currentTarget.setPointerCapture(e.pointerId);
   }
   function onDrag(e){
+    if(fingers.current.has(e.pointerId)){
+      fingers.current.set(e.pointerId,{x:e.clientX,y:e.clientY});
+      const start=pinch.current;
+      if(start&&fingers.current.size>=2){
+        const next=fingerPose(), rect=e.currentTarget.getBoundingClientRect();
+        const zoom=limit(start.pose.zoom*next.distance/Math.max(start.distance,1),.65,4);
+        const ratio=zoom/start.pose.zoom;
+        const x=rect.left+rect.width/2, y=rect.top+rect.height*.475;
+        setPose({...start.pose,zoom,
+          x:next.x-x+((start.pose.x??0)+x-start.x)*ratio,
+          y:next.y-y+((start.pose.y??0)+y-start.y)*ratio});
+        return;
+      }
+    }
     const g=drag.current;
     if(g?.id!==e.pointerId||g.turned)return;
     const dx=e.clientX-g.x,dy=e.clientY-g.y;
@@ -182,6 +213,11 @@ export default function PuzzleScene({scene,meshFor,state,palette,title,transitio
     setPose({...g.pose,yaw:g.pose.yaw-dx*.011,pitch:limit(g.pose.pitch+dy*.011,-1.54,1.54)});
   }
   function finish(e,canceled=false){
+    fingers.current.delete(e.pointerId);
+    if(pinch.current){
+      if(!fingers.current.size)pinch.current=null;
+      return;
+    }
     const g=drag.current;
     if(g?.id!==e.pointerId)return;
     drag.current=null;
@@ -221,7 +257,7 @@ export default function PuzzleScene({scene,meshFor,state,palette,title,transitio
     <div className="turn-scene-tools" aria-label="视图控制">
       <IconButton aria-label="放大视图" title="放大视图" onClick={()=>zoom(1.4)}><span aria-hidden="true">＋</span></IconButton>
       <IconButton aria-label="缩小视图" title="缩小视图" onClick={()=>zoom(1/1.4)}><span aria-hidden="true">−</span></IconButton>
-      <IconButton aria-label="复位视图" title="复位视图" onClick={()=>setPose(home)}><span aria-hidden="true">↺</span></IconButton>
+      <IconButton aria-label="复位视图" title="复位视图" onClick={()=>setPose(focus<0?home:viewOf((referenceNormals??scene?.normals)?.[focus]))}><span aria-hidden="true">↺</span></IconButton>
     </div>
   </div>;
 }

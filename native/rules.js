@@ -109,7 +109,7 @@ export function invoke(op,id,...args) {
     const [move]=args
     if(isMechanism(id)){
       const flip=move==='y2'||move==='/'
-      const deltas=flip ? undefined : id==='clock'?clockTurnDeltas(move):id==='sq1'?move.slice(1,-1).split(',').map(Number):gearTurnDeltas(move)
+      const deltas=flip||move.startsWith('pin:') ? undefined : id==='clock'?clockTurnDeltas(move):id==='sq1'?move.slice(1,-1).split(',').map(Number):gearTurnDeltas(move)
       const rig=args[1] ? invoke('mechanism',id,args[1],move,args[2]) : undefined
       return {token:move,flip,deltas,rig}
     }

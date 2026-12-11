@@ -50,8 +50,8 @@ struct PuzzleMesh: Decodable {
         let phase: Int
 
         func transform(_ progress: Double) -> RigidTransform {
-            let shift = phase == 0 ? 0 : min(clamp(progress / 0.22), clamp((1 - progress) / 0.22))
-            let amount = phase == 0 ? progress : clamp((progress - 0.18) / 0.64)
+            let shift = phase == 2 ? progress : phase == 1 ? min(clamp(progress / 0.22), clamp((1 - progress) / 0.22)) : 0
+            let amount = phase == 1 ? clamp((progress - 0.18) / 0.64) : progress
             return RigidTransform(rotation: simd_quatd(angle: angle * amount, axis: vectors(axis)[0]),
                                   pivot: vectors(pivot)[0], offset: vectors(drift)[0] * shift)
         }
@@ -138,7 +138,15 @@ private struct ProjectedTile {
     let center: CGPoint
     let light: Double
     let depth: Double
-    var path: Path { polygon(points) }
+    let distance: Double
+    let plane: Vec
+    let path: Path
+
+    func ray(_ sample: CGPoint, origin: CGPoint, scale: Double) -> Double {
+        let x = (sample.x - origin.x) / scale
+        let y = (sample.y - origin.y) / scale
+        return distance / (plane.x - x * plane.y - y * plane.z)
+    }
 }
 
 private func polygon(_ points: [CGPoint]) -> Path {
@@ -148,6 +156,79 @@ private func polygon(_ points: [CGPoint]) -> Path {
         path.addLines(Array(points.dropFirst()))
         path.closeSubpath()
     }
+}
+
+private func overlap(_ a: ProjectedTile, _ b: ProjectedTile, _ middle: CGPoint) -> CGPoint? {
+    if a.path.contains(middle) && b.path.contains(middle) { return middle }
+    if let p = a.points.first(where: { b.path.contains($0) }) { return p }
+    if let p = b.points.first(where: { a.path.contains($0) }) { return p }
+    for (i, p) in a.points.enumerated() {
+        let next = a.points[(i + 1) % a.points.count]
+        let dx = next.x - p.x, dy = next.y - p.y
+        for (j, q) in b.points.enumerated() {
+            let other = b.points[(j + 1) % b.points.count]
+            let ex = other.x - q.x, ey = other.y - q.y
+            let denominator = dx * ey - dy * ex
+            if abs(denominator) < 1e-9 { continue }
+            let s = ((q.x - p.x) * ey - (q.y - p.y) * ex) / denominator
+            let t = ((q.x - p.x) * dy - (q.y - p.y) * dx) / denominator
+            if s > 1e-6 && s < 1 - 1e-6 && t > 1e-6 && t < 1 - 1e-6 {
+                return CGPoint(x: p.x + s * dx, y: p.y + s * dy)
+            }
+        }
+    }
+    return nil
+}
+
+private func surfaceOrder(_ surfaces: [ProjectedTile], origin: CGPoint, scale: Double) -> [ProjectedTile] {
+    guard scale > 0 else { return [] }
+    let sorted = surfaces.sorted { $0.depth < $1.depth }
+    let bounds = sorted.map { $0.path.boundingRect }
+    let dense = sorted.count > 2200
+    let step = scale / (dense ? 10 : 5)
+    let margin = scale * 0.00025
+    var bins: [Int: [Int]] = [:]
+    var behind = Array(repeating: [Int](), count: sorted.count)
+    var marks = Array(repeating: -1, count: sorted.count)
+    func large(_ box: CGRect) -> Bool { box.width * box.height > scale * scale * 0.025 }
+    func order(_ i: Int, _ j: Int) {
+        if marks[j] == i { return }
+        marks[j] = i
+        let area = bounds[i].intersection(bounds[j])
+        guard area.width > margin, area.height > margin,
+              let sample = overlap(sorted[i], sorted[j], CGPoint(x: area.midX, y: area.midY)) else { return }
+        let a = sorted[i].ray(sample, origin: origin, scale: scale)
+        let b = sorted[j].ray(sample, origin: origin, scale: scale)
+        if a <= 0 || b <= 0 { return }
+        if a > b + 0.000002 { behind[j].append(i) }
+        else if b > a + 0.000002 { behind[i].append(j) }
+    }
+    func cells(_ box: CGRect, _ visit: (Int) -> Void) {
+        let left = Int(floor((box.minX - origin.x) / step)), right = Int(floor((box.maxX - origin.x) / step))
+        let top = Int(floor((box.minY - origin.y) / step)), bottom = Int(floor((box.maxY - origin.y) / step))
+        for x in left...right { for y in top...bottom { visit(x * 1024 + y) } }
+    }
+    for (i, box) in bounds.enumerated() where !dense || large(box) {
+        cells(box) { cell in
+            for j in bins[cell] ?? [] { order(i,j) }
+            bins[cell, default: []].append(i)
+        }
+    }
+    if dense {
+        for (i, box) in bounds.enumerated() where !large(box) {
+            cells(box) { cell in for j in bins[cell] ?? [] { order(i,j) } }
+        }
+    }
+    var result: [ProjectedTile] = []
+    var done = Array(repeating: false, count: sorted.count)
+    func visit(_ i: Int) {
+        if done[i] { return }
+        done[i] = true
+        for j in behind[i] { visit(j) }
+        result.append(sorted[i])
+    }
+    for i in sorted.indices { visit(i) }
+    return result
 }
 
 private struct Projection {
@@ -172,10 +253,14 @@ private struct Projection {
     func project(_ tile: PuzzleMesh.Tile, transform: RigidTransform? = nil) -> ProjectedTile? {
         let position = transform?.point(tile.center) ?? tile.center
         let normal = transform?.rotation.act(tile.normal) ?? tile.normal
-        guard simd_dot(normal, front) - simd_dot(normal, position) / lens > 0.001 else { return nil }
+        let camera = simd_dot(normal, front) * lens
+        let distance = camera - simd_dot(normal, position)
+        guard distance > lens * 0.001 else { return nil }
         let points = tile.points.map { screen(transform?.point($0) ?? $0) }
         let light = min(1.13, max(0.47, 0.78 + 0.15 * simd_dot(normal, front) - 0.19 * simd_dot(normal, down) - 0.12 * simd_dot(normal, right)))
-        return ProjectedTile(tile: tile, points: points, center: screen(position), light: light, depth: simd_dot(position, front))
+        let plane = Vec(camera, simd_dot(normal, right), simd_dot(normal, down))
+        return ProjectedTile(tile: tile, points: points, center: screen(position), light: light, depth: simd_dot(position, front),
+                             distance: distance, plane: plane, path: polygon(points))
     }
 
     func visible(_ mesh: PuzzleMesh, motion: TurnMotion?, progress: Double) -> [ProjectedTile] {
@@ -200,8 +285,7 @@ private struct Projection {
         } else {
             projected = mesh.tiles.compactMap { project($0) }
         }
-        projected.sort { $0.depth < $1.depth }
-        return projected
+        return surfaceOrder(projected, origin: origin, scale: scale)
     }
 }
 
@@ -336,7 +420,9 @@ struct PuzzleBoard: View {
     private func pick(at point: CGPoint, size: CGSize, pose: Pose) {
         guard edit != nil || turn != nil, let mesh = board.final.mesh ?? definition.scene else { return }
         let visible = Projection(pose, size).visible(mesh, motion: nil, progress: 1)
-        guard let hit = visible.reversed().first(where: { $0.tile.pick >= 0 && $0.path.contains(point) }) else { return }
+        guard let hit = visible.reversed().first(where: { item in
+            (edit != nil ? item.tile.pick >= 0 : !item.tile.move.isEmpty) && item.path.contains(point)
+        }) else { return }
         if let edit { selection = hit.tile.pick; edit(hit.tile.pick) }
         else if !hit.tile.move.isEmpty { turn?(hit.tile.move) }
     }
@@ -372,7 +458,7 @@ struct PuzzleBoard: View {
             if detailed && !fixed {
                 context.fill(outline, with: .color(rgb(0x273344)))
                 let center = visible.center
-                points = points.map { CGPoint(x: center.x + 0.81 * ($0.x - center.x), y: center.y + 0.81 * ($0.y - center.y)) }
+                points = points.map { CGPoint(x: center.x + 0.86 * ($0.x - center.x), y: center.y + 0.86 * ($0.y - center.y)) }
                 outline = polygon(points)
             }
             context.fill(outline, with: .color(color))
