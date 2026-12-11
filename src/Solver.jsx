@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { SOLVED, applyMoves, validate } from "./cube.js";
+import { SOLVED, applyMoves, invert, validate } from "./cube.js";
 import { solveBetween } from "./solve.js";
 import { CubeView } from "./CubeView.jsx";
+import { useReplayTurn } from "./motion/useTurnAnimation.js";
 import {
   Button,
   Card,
@@ -100,6 +101,7 @@ export default function Solver({ practiceState, onPractice }) {
       result ? applyMoves(result.start, result.moves.slice(0, step)) : current,
     [result, step, current],
   );
+  const transition = useReplayTurn(step,result?.moves,preview,move=>invert([move])[0],result);
   useEffect(
     () => () => {
       job.current?.abort();
@@ -256,6 +258,7 @@ export default function Solver({ practiceState, onPractice }) {
         </div>
         <CubeView
           state={preview}
+          transition={transition}
           highlight={result && step ? result.moves[step - 1] : undefined}
         />
         {result && (

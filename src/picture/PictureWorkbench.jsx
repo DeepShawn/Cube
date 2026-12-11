@@ -11,6 +11,9 @@ import {
 } from "../ui.jsx";
 import { FACES, invert, scramble } from "../cube.js";
 import { solveBetween } from "../solve.js";
+import PuzzleScene from "../motion/PuzzleScene.jsx";
+import { builtinScenes } from "../motion/builtins.js";
+import { useReplayTurn } from "../motion/useTurnAnimation.js";
 import {
   pictureSolved,
   pictureEqual,
@@ -33,6 +36,33 @@ const art = [
   "M-4 247 C79 247 143 147 154 41 C251 87 211 181 147 193 Q85 219 -4 247 M28 129 C67 138 104 110 129 70",
   "M-5 186 Q74 93 136 168 T304 89 M-5 241 Q84 145 162 220 T310 158 M19 62 59 22 105 62",
 ];
+const pictureCache = new WeakMap();
+const glyphs = art.map(path => new Path2D(path));
+const arrow = new Path2D('M50 72V27 M35 42l15-15 15 15');
+const pictureColor = (state,index) => state.colors[index];
+function drawPicture(ctx, tile, state) {
+  if (!pictureCache.has(state)) pictureCache.set(state, pictureTiles(state));
+  const sticker = pictureCache.get(state)[tile.id];
+  if (!sticker) return;
+  const [a,b,,d] = tile.xy;
+  ctx.save();
+  ctx.clip(tile.path);
+  ctx.transform((b[0]-a[0])/100,(b[1]-a[1])/100,(d[0]-a[0])/100,(d[1]-a[1])/100,a[0],a[1]);
+  ctx.translate(50,50); ctx.rotate(sticker.direction*Math.PI/2); ctx.translate(-50,-50);
+  ctx.save();
+  ctx.translate(-(sticker.home%3)*100,-Math.floor(sticker.home%9/3)*100);
+  ctx.strokeStyle='rgba(23,41,46,.53)'; ctx.lineWidth=11; ctx.stroke(glyphs[Math.floor(sticker.home/9)]);
+  ctx.strokeStyle='rgba(255,255,255,.64)'; ctx.lineWidth=3; ctx.stroke(glyphs[Math.floor(sticker.home/9)]);
+  ctx.restore();
+  ctx.strokeStyle='#192e36'; ctx.lineWidth=5; ctx.lineCap='round'; ctx.stroke(arrow);
+  ctx.font='bold 13px monospace'; ctx.textAlign='center'; ctx.fillStyle='#172a35';
+  ctx.fillText(String(sticker.home%9+1),50,90);
+  ctx.restore();
+}
+function PictureScene(props) {
+  return <PuzzleScene scene={builtinScenes.picture} title="图案三阶" palette={FACE_COLORS}
+    colorOf={pictureColor} decorate={drawPicture} {...props}/>;
+}
 function PictureBoard({ state, onTile, focus = "all" }) {
   const tiles = useMemo(() => pictureTiles(state), [state]);
   const mark = useId().replace(/[^a-z0-9_-]/gi, "");
@@ -190,6 +220,7 @@ function Review({ start, moves, onPractice }) {
     return all;
   }, [start, moves]);
   const end = step === moves.length;
+  const transition = useReplayTurn(step,moves,frames[step],move=>invert([move])[0]);
   useEffect(() => {
     if (!playing || end) return;
     const t = setTimeout(() => {
@@ -204,7 +235,7 @@ function Review({ start, moves, onPractice }) {
   }
   return (
     <>
-      <PictureBoard state={frames[step]} />
+      <PictureScene state={frames[step]} transition={transition} />
       <p aria-live="polite">
         {step} / {moves.length} 步 ·{" "}
         {end ? "已到达目标图案" : "下一步 " + moves[step]}
@@ -418,7 +449,7 @@ function Editor({ current, onPractice }) {
 function round() {
   const sequence = scramble(),
     state = sequence.reduce(pictureMove, pictureSolved());
-  return { frames: [state], i: 0, sequence, ranked: true };
+  return { frames: [state], moves: [], i: 0, sequence, ranked: true };
 }
 export default function PictureWorkbench({
   tab,
@@ -434,7 +465,7 @@ export default function PictureWorkbench({
     B(next);
   }
   function practice(s) {
-    setRound({ frames: [s], i: 0, sequence: [], ranked: false });
+    setRound({ frames: [s], moves: [], i: 0, sequence: [], ranked: false });
     onNavigate?.("play", "picture");
   }
   function move(m) {
@@ -456,9 +487,16 @@ export default function PictureWorkbench({
     B({
       ...board,
       frames: [...board.frames.slice(0, board.i + 1), next],
+      moves: [...board.moves.slice(0, board.i), m],
+      transition: {from:current,to:next,move:m},
       i: board.i + 1,
       ranked: board.ranked && !solved,
     });
+  }
+  function seek(delta) {
+    const i=board.i+delta;
+    const move=delta>0 ? board.moves[board.i] : invert([board.moves[i]])[0];
+    setRound({...board,i,ranked:false,transition:{from:current,to:board.frames[i],move}});
   }
   if (tab === "learn") return <Learn onPractice={practice} />;
   if (tab === "solve")
@@ -466,14 +504,15 @@ export default function PictureWorkbench({
   return (
     <div className="work-grid">
       <Card className="panel">
-        <h2>六面图案</h2>
-        <PictureBoard
+        <h2>立体图案</h2>
+        <PictureScene
           state={current}
-          onTile={(i) => move(faces[Math.floor(i / 9)])}
+          transition={board.transition}
+          onTurn={move}
         />
         <p className="hint">
           {pictureEqual(current, pictureSolved()) ? "图案已复原" : "图案练习中"}{" "}
-          · 点击任意格顺转所在面。箭头与编号随实体角棱一起转动。
+          · 拖动查看各面，点面片顺转所在面。
         </p>
       </Card>
       <Card className="panel">
@@ -492,17 +531,13 @@ export default function PictureWorkbench({
           <Button onClick={() => practice(pictureSolved())}>复位</Button>
           <Button
             disabled={!board.i}
-            onClick={() =>
-              setRound({ ...board, i: board.i - 1, ranked: false })
-            }
+            onClick={() => seek(-1)}
           >
             撤销
           </Button>
           <Button
             disabled={board.i + 1 >= board.frames.length}
-            onClick={() =>
-              setRound({ ...board, i: board.i + 1, ranked: false })
-            }
+            onClick={() => seek(1)}
           >
             重做
           </Button>

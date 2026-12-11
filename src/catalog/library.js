@@ -94,7 +94,9 @@ export function matchesModel(model,query){
 const cache=new Map();
 export function loadModel(id){
   if(!byId.has(id)||!id.startsWith('pg-'))return Promise.reject(Error('未知型号'));
-  if(!cache.has(id))cache.set(id,(async()=>{
+  const cached=cache.get(id);
+  if(cached){cache.delete(id);cache.set(id,cached);return cached;}
+  const request=(async()=>{
     const embedded=document.getElementById('cube-model-'+id);
     if(embedded){
       const data=Uint8Array.from(atob(embedded.textContent),c=>c.charCodeAt(0));
@@ -103,6 +105,8 @@ export function loadModel(id){
     }
     const res=await fetch(import.meta.env.BASE_URL+'models/'+id+'.json');
     if(!res.ok)throw Error('下载型号失败，请重试。');return res.json();
-  })().catch(e=>{cache.delete(id);throw e;}));
-  return cache.get(id);
+  })().catch(e=>{if(cache.get(id)===request)cache.delete(id);throw e;});
+  cache.set(id,request);
+  if(cache.size>6)cache.delete(cache.keys().next().value);
+  return request;
 }

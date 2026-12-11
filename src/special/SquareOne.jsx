@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Button, Select, Switch } from "../ui.jsx";
 import { canSlash, squareTurn, PIECES } from "./square-rules.js";
+import { useTurnAnimation } from "../motion/useTurnAnimation.js";
 const sides = ["#3588b1", "#c9574b", "#3d9f83", "#ec9a4d"];
 const names = ["蓝", "红", "绿", "橙"];
 const slots = Array.from({ length: 12 }, (_, i) => i);
@@ -42,11 +43,16 @@ function sectors(row) {
   }
   return out;
 }
-export function SquareBoard({ state, onCell }) {
+export function SquareBoard({ state, onCell, transition }) {
+  const frame = useTurnAnimation(transition);
+  const slash = frame?.move === "/";
+  const base = slash && frame.progress >= .5 ? frame.to : frame?.from ?? state;
+  const amounts = frame && !slash ? frame.move.slice(1,-1).split(',').map(Number) : [0,0];
+  const width = slash ? Math.abs(Math.cos(Math.PI * frame.progress)) : 1;
   return (
     <>
       <div className="special-diagrams square-faces">
-        {state.rings.map((row, k) => (
+        {base.rings.map((row, k) => (
           <figure key={k}>
             <figcaption>{k ? "下层 · 从底面看" : "上层 · 从顶面看"}</figcaption>
             <svg
@@ -54,6 +60,7 @@ export function SquareBoard({ state, onCell }) {
               role={onCell ? "group" : "img"}
               aria-label={k ? "下层轮廓" : "上层轮廓"}
             >
+              <g transform={"rotate(" + 30 * amounts[k] * (frame?.progress ?? 0) + " 112 112)"}>
               {sectors(row).map(({ index: i, p, width: w }) => {
                 const r = 74,
                   corner = p < 8 && w === 2,
@@ -78,7 +85,7 @@ export function SquareBoard({ state, onCell }) {
                   />
                 );
                 return (
-                  <g key={i}>
+                  <g key={i} transform={slash && (k === 0 ? i >= 6 : i < 6) ? `translate(112 0) scale(${width} 1) translate(-112 0)` : undefined}>
                     <polygon
                       points={points(center, left, outer, right)}
                       fill={p % 8 < 4 ? "#f1eee0" : "#eac65c"}
@@ -107,6 +114,7 @@ export function SquareBoard({ state, onCell }) {
                   </g>
                 );
               })}
+              </g>
               <path
                 d="M112 11v202"
                 stroke="#466c65"
@@ -149,7 +157,7 @@ export function SquareBoard({ state, onCell }) {
         ))}
       </div>
       <p className="square-waist">
-        腰层 <span className={state.middle ? "waist-flipped" : ""} />
+        腰层 <span className={base.middle ? "waist-flipped" : ""} style={slash ? {transform:`scaleX(${width})`} : undefined} />
         {state.middle ? "翻转" : "齐平"}
       </p>
     </>

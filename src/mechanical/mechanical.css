@@ -6,7 +6,6 @@
 .machine-dial {display:flex;flex-direction:column;align-items:center;justify-content:end;min-width:0;background:var(--md-sys-color-surface-container-low);border:1px solid var(--line);border-radius:12px;padding:5px 1px}
 .machine-gear {display:block;width:100%;max-width:74px;height:clamp(38px,8vw,68px)}
 .machine-gear.gear-5 {width:85%}
-.machine-gear g {transition:transform .17s ease-out}
 .machine-dial b {font-family:ui-monospace,monospace;font-size:.8rem}
 .machine-dial select {max-width:100%;min-width:0}
 .machine-dial .material-select {width:100%;min-width:0}

@@ -1,7 +1,10 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {Button,Card,ColorPalette,Sticker,Select,Segments,FACE_COLORS} from '../ui.jsx';
 import {formatTime} from '../records.js';
-import {mechanical,mechanicalInverse,bandLabels,cornerNames,teeth} from './rules.js';
+import {mechanical,mechanicalInverse,bandLabels,cornerNames,teeth,gearTurnDeltas} from './rules.js';
+import PuzzleScene from '../motion/PuzzleScene.jsx';
+import {builtinScenes} from '../motion/builtins.js';
+import {useReplayTurn,useTurnAnimation} from '../motion/useTurnAnimation.js';
 import './mechanical.css';
 
 const faceText={U:'上白',R:'右红',F:'前绿',D:'底黄',L:'左橙',B:'后蓝'};
@@ -20,33 +23,42 @@ function BandBoard({state,paint}) {
    })}
   </div></div>)}</div>;
 }
-function GearDial({size,value}) {
+function GearDial({size,value,angle}) {
  const points=[];
  for(let n=0;n<size;n++)for(const [fraction,radius] of [[-.5,15],[-.28,15],[-.19,19],[.19,19],[.28,15]]) {
    const a=(n+fraction)*2*Math.PI/size;
    points.push((21+radius*Math.sin(a))+','+(21-radius*Math.cos(a)));
  }
  return <svg className={'machine-gear gear-'+size} viewBox="0 0 42 42" role="img" aria-label={size+' 齿轮，第 '+value+' 齿'}>
-   <g transform={'rotate('+360*Number(value)/size+' 21 21)'}><polygon points={points.join(' ')} fill={size===8?'#adc6cf':'#e5ba81'} stroke="#314953" strokeWidth="1"/>
+   <g transform={'rotate('+360*angle/size+' 21 21)'}><polygon points={points.join(' ')} fill={size===8?'#adc6cf':'#e5ba81'} stroke="#314953" strokeWidth="1"/>
    <path d="M21 18V6" fill="none" stroke="#405c61" strokeWidth="2.4" strokeLinecap="round"/></g>
    <circle cx="21" cy="21" r="4" fill="#f4f5ed" stroke="#314953"/></svg>;
 }
-function GearBoard({state,edit}) {
+function GearBoard({state,edit,transition}) {
+ const frame=useTurnAnimation(transition), delta=frame?gearTurnDeltas(frame.move):null;
  return <div className="machine-gear-net">{cornerNames.map((corner,i)=>
-  <div key={corner} className="machine-dial"><GearDial size={teeth[i]} value={state[i]}/>
+  <div key={corner} className="machine-dial"><GearDial size={teeth[i]} value={state[i]} angle={frame?Number(frame.from[i])+delta[i]*frame.progress:Number(state[i])}/>
    <b>{corner}</b><small>{teeth[i]} 齿 · {state[i]}</small>
    {edit&&<Select items={Array.from({length:teeth[i]},(_,k)=>opt(String(k),'第 '+k+' 齿'))} aria-label={corner+' 齿位'}
      value={state[i]} onValueChange={v=>edit(i,v)}/>}
   </div>)}</div>;
 }
-function Board({p,state,paint,edit}) {return p.id==='gearshift'?<GearBoard state={state} edit={edit}/>:<BandBoard state={state} paint={paint}/>;}
+const marks = state => bandLabels(state).marked;
+function Board({p,state,paint,edit,transition,onTurn}) {
+ if(p.id==='gearshift')return <GearBoard state={state} edit={edit} transition={transition}/>;
+ if(paint)return <BandBoard state={state} paint={paint}/>;
+ return <PuzzleScene scene={builtinScenes.band222} palette={FACE_COLORS} state={state} title={p.name}
+   transition={transition} marks={marks} onTurn={onTurn}/>;
+}
 function Playback({p,start,moves,end}) {
  const [step,setStep]=useState(0),[playing,setPlaying]=useState(false);
+ const state=moves.slice(0,step).reduce(p.apply,start);
+ const transition=useReplayTurn(step,moves,state,move=>mechanicalInverse([move])[0]);
  useEffect(()=>{if(!playing)return;if(step>=moves.length){setPlaying(false);return;}
    const timer=setTimeout(()=>setStep(s=>s+1),720);return()=>clearTimeout(timer);
  },[playing,step,moves.length]);
  const go=s=>{setPlaying(false);setStep(s);};
- return <><Board p={p} state={moves.slice(0,step).reduce(p.apply,start)}/>
+ return <><Board p={p} state={state} transition={transition}/>
    <p aria-live="polite">{step} / {moves.length}　{step===moves.length?end:step?'刚完成 '+moves[step-1]:'起点'}</p>
    <div className="inline-controls"><Button disabled={!step} onClick={()=>go(step-1)}>上一步</Button>
    <Button disabled={!moves.length} onClick={()=>{if(step===moves.length)setStep(0);setPlaying(!playing);}}>{playing?'暂停':'播放'}</Button>
@@ -110,17 +122,20 @@ function Bench({id,tab,player,onRecord,onNavigate}) {
      }
      ranked=false;clock.current=null;setMessage('已还原');
    }else setMessage('');
-   setRound({...round,state:next,history:[...round.history,m],ranked});
+   setRound({...round,state:next,history:[...round.history,m],ranked,transition:{from:round.state,to:next,move:m}});
  }
  if(tab==='learn')return <Learn p={p} practice={practice}/>;
  if(tab==='solve')return <Solver p={p} state={round.state}/>;
  return <div className="work-grid"><Card className="panel"><div className="section-top"><h2>{p.name}</h2><span className="mono">{formatTime(time)}</span></div>
-  <Board p={p} state={round.state}/><p role="status">{message||(round.ranked?'首次转动开始计时。':'自由练习')}</p>
+  <Board p={p} state={round.state} transition={round.transition} onTurn={move}/><p role="status">{message||(round.ranked?'首次转动开始计时。':'自由练习')}</p>
   <p className="hint">{p.id==='band222'?'相同字母是同一实体连块，锁住的转轴会切开相连的角。':'上排为顶层四角，下排为底层四角。大齿轮与小齿轮向相反方向旋转。'}</p></Card>
   <Card className="panel"><h2>机构操作</h2><p className="hint">{p.id==='band222'?'固定下左连块，使用 U、R；半转算一步。':'A 表示整机啮合。面字母表示沿该轴拉开，转指定半部，再合上。每次点击走一齿，′ 反向。'}</p>
   <div className="inline-controls">{p.moves.map(m=><Button key={m} disabled={!p.legal(round.state,m)} aria-label={'转动 '+m} onClick={()=>move(m)}>{m}</Button>)}</div>
   <div className="inline-controls"><Button className="primary" onClick={()=>clear(makeRound(p))}>重新打乱</Button><Button onClick={()=>practice(p.solved)}>从复原态练习</Button>
-   <Button disabled={!round.history.length} onClick={()=>{const h=round.history.slice(),last=h.pop();clear({...round,state:p.apply(round.state,mechanicalInverse([last])[0]),history:h,ranked:false});}}>撤销</Button></div>
+   <Button disabled={!round.history.length} onClick={()=>{const h=round.history.slice(),last=h.pop();
+     const back=mechanicalInverse([last])[0],next=p.apply(round.state,back);
+     clear({...round,state:next,history:h,ranked:false,transition:{from:round.state,to:next,move:back}});
+   }}>撤销</Button></div>
   <p className="machine-seq">打乱　{round.moves.join(' ')||'标准态'}</p>{!!round.history.length&&<p className="machine-seq">已转　{round.history.join(' ')}</p>}</Card></div>;
 }
 export default function MechanicalWorkbench(props){return <Bench key={props.id} {...props}/>;}

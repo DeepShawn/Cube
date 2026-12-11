@@ -1,15 +1,15 @@
 import React, {
   useId,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
-import { applyMove, SOLVED } from "./cube.js";
+import { SOLVED } from "./cube.js";
 import "./cube-view.css";
 import { useMirrorMode, useDimensions } from "./mirror/mode.jsx";
 import { mirrorSurfaces, HEIGHT_FACES } from "./mirror/geometry.js";
 import { IconButton } from "./ui.jsx";
+import { useTurnAnimation } from "./motion/useTurnAnimation.js";
 
 const FACES = {
   U: { normal: [0, 1, 0], right: [1, 0, 0], down: [0, 0, 1] },
@@ -100,10 +100,6 @@ for (const face of FACE_NAMES)
     MOVES.set(token, { token, axis, angle });
   }
 
-function matchesTurn(move, prev, next) {
-  return move && applyMove(prev, move.token) === next;
-}
-
 function camera({ yaw, pitch }) {
   const cy = Math.cos(yaw),
     sy = Math.sin(yaw),
@@ -180,7 +176,7 @@ function boundedPose(yaw, pitch) {
   return { yaw, pitch: Math.max(-1.49, Math.min(1.49, pitch)) };
 }
 
-export function CubeView({ state = SOLVED, onMove, highlight }) {
+export function CubeView({ state = SOLVED, onMove, highlight, transition }) {
   const mirror = useMirrorMode();
   const dimensions = useDimensions();
   const raw =
@@ -191,57 +187,15 @@ export function CubeView({ state = SOLVED, onMove, highlight }) {
         : SOLVED;
   const prefix = "cube-" + useId().replace(/[^a-z0-9_-]/gi, "");
   const [pose, setPose] = useState(HOME);
-  const [animation, setAnimation] = useState(null);
   const [dragging, setDragging] = useState(false);
-  const previous = useRef(raw);
   const gesture = useRef(null);
-  const frame = useRef(0);
-  const ownTurn = useRef(null);
-  const preferred = useRef(null);
-  preferred.current = String(highlight || "")
-    .trim()
-    .replace("′", "'");
-  const selected = MOVES.get(preferred.current);
-
-  useLayoutEffect(() => {
-    const from = previous.current;
-    previous.current = raw;
-    cancelAnimationFrame(frame.current);
-    const preferredMove = MOVES.get(ownTurn.current || preferred.current);
-    ownTurn.current = null;
-    if (
-      from === raw ||
-      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
-    ) {
-      setAnimation(null);
-      return;
-    }
-    const move = matchesTurn(preferredMove, from, raw)
-      ? preferredMove
-      : Array.from(MOVES.values()).find((candidate) =>
-          matchesTurn(candidate, from, raw),
-        );
-    if (!move) {
-      setAnimation(null);
-      return;
-    }
-    const start = performance.now();
-    const duration = Math.abs(move.angle) > 2 ? 300 : 230;
-    const tick = (now) => {
-      const t = Math.min(1, (now - start) / duration);
-      if (t >= 1) {
-        setAnimation(null);
-        return;
-      }
-      const ease = t * t * (3 - 2 * t);
-      setAnimation({ from, axis: move.axis, angle: move.angle * ease });
-      frame.current = requestAnimationFrame(tick);
-    };
-    tick(start);
-    return () => cancelAnimationFrame(frame.current);
-  }, [raw]);
-
-  const colors = animation?.from || raw;
+  const selected = MOVES.get(String(highlight || "").trim().replace("′", "'"));
+  const frame = useTurnAnimation(transition);
+  const colors = frame ? (frame.progress < 1 ? frame.from : frame.to) : raw;
+  const animation = useMemo(() => {
+    const move = MOVES.get(frame?.move);
+    return move && frame.progress < 1 ? {axis: move.axis, angle: move.angle * frame.progress} : null;
+  }, [frame]);
   const geometry = useMemo(() => {
     if (!mirror) return null;
     const maxOuter =
@@ -283,7 +237,6 @@ export function CubeView({ state = SOLVED, onMove, highlight }) {
     const move = swipeMove(g.sticker, dx, dy, camera(g.pose));
     if (move) {
       g.consumed = true;
-      ownTurn.current = move;
       onMove?.(move);
     }
   }

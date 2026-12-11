@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(CubeNative VERSION 0.2.0 LANGUAGES CXX)
+project(CubeNative VERSION 0.3.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 if(MSVC)
@@ -7,7 +7,7 @@ if(MSVC)
 endif()
 find_package(Qt6 6.8 REQUIRED COMPONENTS Widgets Qml Concurrent Svg)
 qt_standard_project_setup()
-# Compile the pinned Material 3 Expressive components into every native binary.
+# Compile the pinned Material 3 Expressive components into the Qt desktop and Android binaries.
 set(BUILD_SHARED_LIBS OFF)
 set(QT_MD3_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(QT_MD3_BUILD_TESTS OFF CACHE BOOL "" FORCE)
@@ -18,10 +18,10 @@ set_target_properties(Cube PROPERTIES
   MACOSX_BUNDLE_GUI_IDENTIFIER io.github.deepshawn.cube
   MACOSX_BUNDLE_BUNDLE_NAME Cube
   MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION}
-  MACOSX_BUNDLE_BUNDLE_VERSION 1
+  MACOSX_BUNDLE_BUNDLE_VERSION 2
   QT_ANDROID_PACKAGE_NAME io.github.deepshawn.cube
   QT_ANDROID_APP_NAME Cube
-  QT_ANDROID_VERSION_CODE 1
+  QT_ANDROID_VERSION_CODE 2
   QT_ANDROID_VERSION_NAME ${PROJECT_VERSION}
   QT_ANDROID_MIN_SDK_VERSION 28
 )

@@ -4,6 +4,7 @@ import {formatTime} from '../records.js';
 import {getPuzzle} from './index.js';
 import {inverse} from './common.js';
 import {Model,colorNames,palette} from './Model.jsx';
+import {useReplayTurn} from '../motion/useTurnAnimation.js';
 import './puzzles.css';
 
 const faceNames={U:'上',R:'右',F:'前',D:'底',L:'左',B:'后'};
@@ -45,6 +46,8 @@ function Editor({puzzle,state,color,paint}) {
 }
 function Replay({puzzle,start,moves,label}) {
   const [step,setStep]=useState(0),[playing,setPlaying]=useState(false);
+  const state=run(puzzle,start,moves.slice(0,step));
+  const transition=useReplayTurn(step,moves,state,move=>inverse([move])[0]);
   useEffect(()=>{
     if(!playing) return;
     if(step===moves.length){setPlaying(false);return;}
@@ -53,7 +56,7 @@ function Replay({puzzle,start,moves,label}) {
   },[step,playing,moves.length]);
   const go=s=>{setPlaying(false);setStep(s);};
   return <div className="puzzle-replay">
-    <Model puzzle={puzzle} state={run(puzzle,start,moves.slice(0,step))} activeMove={moves[step-1]}/>
+    <Model puzzle={puzzle} state={state} transition={transition}/>
     <p aria-live="polite" className="replay-progress">{step} / {moves.length}　{step===moves.length?label:step?'刚完成 '+moves[step-1]:'起始局面'}</p>
     <div className="inline-controls"><Button disabled={!step} onClick={()=>go(step-1)}>上一步</Button>
       <Button disabled={!moves.length} onClick={()=>{if(step===moves.length)setStep(0);setPlaying(v=>!v);}}>{playing?'暂停':'播放'}</Button>
@@ -143,13 +146,13 @@ function Workbench({id,tab,onRecord,player,onNavigate}) {
       } else setMessage('已还原');
       clock.current=null;setStart(null);
     }
-    setRound({...round,state:next,history:[...round.history,move],ranked});
+    setRound({...round,state:next,history:[...round.history,move],ranked,transition:{from:round.state,to:next,move}});
   }
   if(tab==='learn') return <Tutorial puzzle={puzzle} practice={practice}/>;
   if(tab==='solve') return <Solver puzzle={puzzle} practiceState={round.state}/>;
   return <div className="work-grid puzzle-workbench">
     <Card className="panel puzzle-stage"><div className="section-top"><h2>{puzzle.title}练习</h2><Time start={start}/></div>
-      <Model puzzle={puzzle} state={round.state} onTurn={turn}/>
+      <Model puzzle={puzzle} state={round.state} onTurn={turn} transition={round.transition}/>
       <p className="hint">{puzzle.id==='222'?'拖动查看各面，轻点可见面顺时针转一层。':'拖动查看背面，点尖顶轻转一尖，点倒三角轴心转动整层。'}</p>
       <p role="status">{message || (round.ranked?'首次转动开始计时，复原后记入本机成绩。':'自由练习')}</p>
     </Card>
@@ -158,7 +161,8 @@ function Workbench({id,tab,onRecord,player,onNavigate}) {
       <div className="inline-controls"><Button className="primary" onClick={()=>reset(newRound(puzzle))}>重新打乱</Button>
         <Button disabled={!round.history.length} onClick={()=>{
           const hist=round.history.slice(),move=hist.pop();
-          reset({...round,state:puzzle.apply(round.state,inverse([move])[0]),history:hist,ranked:false});
+          const back=inverse([move])[0], next=puzzle.apply(round.state,back);
+          reset({...round,state:next,history:hist,ranked:false,transition:{from:round.state,to:next,move:back}});
         }}>撤销</Button>
         <Button onClick={()=>practice(puzzle.solved)}>从复原态练习</Button></div>
       {round.moves.length>0&&<p className="puzzle-formula"><strong>本局打乱</strong>　{round.moves.join(' ')}</p>}

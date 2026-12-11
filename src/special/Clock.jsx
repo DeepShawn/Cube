@@ -1,17 +1,22 @@
 import React, { useState } from "react";
 import { Button, Select, Switch } from "../ui.jsx";
-import { PIN_NAMES, clockWheel, flipPins } from "./clock-rules.js";
+import { PIN_NAMES, clockTurnDeltas, clockWheel, flipPins } from "./clock-rules.js";
+import { useTurnAnimation } from "../motion/useTurnAnimation.js";
 const pinLabels = { UL: "左上", UR: "右上", DL: "左下", DR: "右下" };
 const hours = Array.from({ length: 12 }, (_, i) => i);
 const dials = Array.from({ length: 9 }, (_, i) => i);
 const hourLabel = (n) => String(n || 12);
-export function ClockBoard({ state, onCell }) {
+export function ClockBoard({ state, onCell, transition }) {
+  const frame = useTurnAnimation(transition);
+  const flipping = frame?.move === "y2";
+  const base = flipping && frame.progress >= .5 ? frame.to : frame?.from ?? state;
+  const delta = frame && !flipping ? clockTurnDeltas(frame.move) : null;
   return (
     <div className="special-diagrams clock-faces">
       {[0, 1].map((side) => (
         <figure key={side}>
           <figcaption>{side ? "背面" : "正面"}</figcaption>
-          <svg
+          <svg style={flipping ? {transform: `scaleX(${Math.abs(Math.cos(Math.PI * frame.progress))})`} : undefined}
             role={onCell ? "group" : "img"}
             aria-label={side ? "背面九个表盘" : "正面九个表盘"}
             viewBox="0 0 240 238"
@@ -69,7 +74,7 @@ export function ClockBoard({ state, onCell }) {
                   ))}
                   <path
                     d="M-2 4 L-2 -15 L0 -23 L2 -15 L2 4 Z"
-                    transform={"rotate(" + 30 * n + ")"}
+                    transform={"rotate(" + 30 * (base[index] + (delta ? delta[index] * frame.progress : 0)) + ")"}
                     fill={side ? "#394a65" : "#b14b39"}
                   />
                   <circle r="3" fill="#213e3d" />

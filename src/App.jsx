@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { SOLVED, applyMove, applyMoves, scramble } from "./cube.js";
+import { SOLVED, applyMove, applyMoves, invert, scramble } from "./cube.js";
 import { CubeView } from "./CubeView.jsx";
 import { Button, Card, Tabs, Segments, Input, FACE_NAMES, isShortcutControl } from "./ui.jsx";
 import Lessons from "./Lessons.jsx";
@@ -84,6 +84,10 @@ function Brand() {
     </span>
   );
 }
+
+function PlayTime({started}) {
+  return <span className="mono">{formatTime(useElapsed(started))}</span>;
+}
 function App() {
   const [tab, setTab] = useState(currentTab);
   const [puzzle,setPuzzle]=useState(currentModel);
@@ -117,12 +121,11 @@ function App() {
   const [records, setRecords] = useState([]);
   const [player, setPlayer] = useState(() => prefs("cube.player", "我"));
   const [cacheState, setCache] = useState("");
-  const elapsed = useElapsed(started);
   const state = board.states[board.pos];
   function navigate(t,id=puzzle) {
     if(!byId.has(id))id=puzzle;
     const next=t+"/"+id;
-    if(location.hash.slice(1)!==next)location.hash=next;
+    if(location.hash.slice(1)!==next){location.hash=next;window.scrollTo({top:0,behavior:"auto"});}
     selectModel(id);setTab(t);
     try{localStorage.setItem("cube.model",id);}catch{}
   }
@@ -230,12 +233,14 @@ function App() {
       states: [...board.states.slice(0, board.pos + 1), next],
       seq: [...board.seq.slice(0, board.pos), m],
       pos: board.pos + 1,
+      transition: {from:state,to:next,move:m,duration:m.endsWith('2')?300:235},
       ranked: board.ranked && next !== SOLVED,
     });
   }
   function seek(pos) {
     cancelTime();
-    setBoard({ ...board, pos, ranked: false });
+    const m = pos>board.pos?board.seq[board.pos]:invert([board.seq[pos]])[0];
+    setBoard({ ...board, pos, ranked: false, transition:{from:state,to:board.states[pos],move:m} });
   }
   useEffect(() => {
     if (tab !== "play" || !isThree) return;
@@ -295,6 +300,7 @@ function App() {
               <CubeView
                 state={state}
                 onMove={move}
+                transition={board.transition ?? null}
                 highlight={board.seq[board.pos - 1]}
               />
               <div className="display-bottom">
@@ -306,7 +312,7 @@ function App() {
               <Card className="panel">
                 <div className="section-top">
                   <h2>转层控制</h2>
-                  <span className="mono">{formatTime(elapsed)}</span>
+                  <PlayTime started={started}/>
                 </div>
                 <p className="hint">面向所选的一面判断旋转方向。</p>
                 <Segments className="power" aria-label="转动方向" options={[{value:"normal",label:"顺时针"},{value:"'",label:"逆时针"},{value:"2",label:"半圈"}]} value={power||"normal"} onValueChange={v=>setPower(v==="normal"?"":v)}/>

@@ -81,9 +81,12 @@ function validateGear(s){
   return null;
 }
 function turnGear(state,m) {
+ const delta=gearTurnDeltas(m);
+ return [...state].map((v,i)=>mod(Number(v)+delta[i],teeth[i])).join('');
+}
+export function gearTurnDeltas(m) {
  const [f,n]=parseGear(m);
- return [...state].map((v,i)=>f==='A'||cornerNames[i].includes(f)?
-    mod(Number(v)+(teeth[i]===8?n:-n),teeth[i]):v).join('');
+ return teeth.map((size,i)=>f==='A'||cornerNames[i].includes(f)?(size===8?n:-n):0);
 }
 const axes=['A','U','R','F'];
 let gearTables;

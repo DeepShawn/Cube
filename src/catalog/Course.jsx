@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Button, Card, Select } from "../ui.jsx";
-import Board from "./Board.jsx";
+import PuzzleScene from "../motion/PuzzleScene.jsx";
+import { useReplayTurn } from "../motion/useTurnAnimation.js";
 import { buildCatalogCourses, diagnoseCatalogState } from "./courses.js";
 import { applyAll, inverse, notation } from "./engine.js";
 export default function CatalogCourse({
@@ -26,6 +27,7 @@ export default function CatalogCourse({
     () => applyAll(model, course.start, moves.slice(0, step)),
     [model, course, moves, step],
   );
+  const transition = useReplayTurn(step, moves, frame, ([name,power]) => [name,-power]);
   useEffect(() => {
     if (!playing || end) return;
     const t = setTimeout(() => {
@@ -80,7 +82,7 @@ export default function CatalogCourse({
       </Card>
       <Card className="panel">
         <h2>公式演示</h2>
-        <Board model={model} state={frame} />
+        <PuzzleScene scene={model.scene} title={row.name} state={frame} palette={model.palette} transition={transition} />
         <p className="catalog-progress mono" aria-live="polite">
           {step} / {moves.length} 步 ·{" "}
           {end ? "已复原" : "下一步 " + notation(moves[step])}

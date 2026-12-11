@@ -1,0 +1,22 @@
+.turn-scene {
+  position: relative;
+  margin: 10px 0;
+  border-radius: 20px;
+  background: radial-gradient(ellipse at 48% 43%, var(--md-sys-color-surface), var(--md-sys-color-surface-container));
+}
+.turn-scene-canvas {
+  display: block;
+  width: 100%;
+  height: clamp(220px, 48vw, 420px);
+  border-radius: inherit;
+  touch-action: none;
+  cursor: grab;
+}
+.turn-scene-canvas:active { cursor: grabbing; }
+.turn-scene-tools {
+  position: absolute;
+  inset: auto 8px 6px auto;
+  display: flex;
+  align-items: center;
+}
+.turn-scene-tools span { font-size: 21px; font-weight: 550; }

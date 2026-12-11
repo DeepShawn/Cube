@@ -34,7 +34,9 @@ Cube 帮你把手中的魔方拧到指定局面。选定型号后，可以学公
 
 Web 使用 Google 官方的 **Material Web 2.5.0**（`@material/web`），以 Material 3 Expressive 的色彩、形状和排印组织练习、教学、求解、计时与目录。按钮、图标按钮、卡片、开关、单选与分段选择直接使用库内组件，页签、输入框、选择器与对话框也来自同一库。主题与控件随网站和单文件离线版打包。魔方贴纸、轮廓与刻度按对应机构绘制。
 
-Android、iOS 与 Windows 直接使用 **qt-md3** 的原生 Material 3 Expressive 控件。该库由社区维护，编译到 C++ / Qt 6 客户端。魔方画板使用组件库的卡片和缩放按钮，面片由 QPainter 按模型绘制。课程、规则、模型和求解表随包分发。Qt 的本地脚本引擎只用于运行规则和求解。三端界面均不使用 WebView。Android 提供 ARM64 测试 APK，Windows 提供携带所需 DLL 的 x64 压缩包，iOS 提供模拟器构建和需自行签名的设备 IPA。[原生构建与使用说明](native/README.md)
+Android 和 Windows 使用 Qt 6 与 **qt-md3** 的 Material 3 Expressive 控件。iOS 版使用 **SwiftUI 和 iOS 26 Liquid Glass** 系统导航、标签栏和按钮，由 SwiftUI Canvas 绘制魔方。三端共用规则、课程、模型和求解表，安装后可离线使用。GitHub Release 提供 Android ARM64 测试 APK、Windows x64 便携包、iOS 26 模拟器包和需签名的设备 IPA。[原生构建与使用说明](native/README.md)
+
+111 款型号都支持练习、教学和求解回放动画。立体型号可拖动查看各面，点按可见面片或使用按钮转层。魔表会转动联动表针，Square-1 会转动上下层并翻切，Gear Shift 的大小齿轮按相反方向转动。
 
 在线站首次加载并完成离线缓存后，可以断网重新打开。单文件 Cube.html 内含全部模型和求解 Worker，首次打开即可离线使用。网页版的成绩保存在当前浏览器和站点下；迁移浏览器、文件或设备时，可先导出 JSON。
 
