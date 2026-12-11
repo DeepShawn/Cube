@@ -1,5 +1,5 @@
 import React, {useLayoutEffect, useMemo, useRef, useState} from 'react';
-import {center, dot, rotation, scale as scaled, vertices} from './geometry.js';
+import {center, dot, rotation, scale as scaled, sliceIndex, sliceOrder, vertices} from './geometry.js';
 import {inert, lens, plateInset, shade, solidScene, surfaceOrder} from './solids.js';
 import {rigidTransform} from './mechanisms.js';
 import {useTurnAnimation} from './useTurnAnimation.js';
@@ -48,7 +48,7 @@ function surfaces(scene) {
   }
   return result;
 }
-function animatedProjection(view, tiles, base, scene, motion, progress) {
+function animatedProjection(view, tiles, base, scene, motion, progress, splitShell) {
   if (scene.transforms?.length) {
     const groups=scene.transforms.map(t=>rigidTransform(t,progress));
     return surfaceOrder(tiles.map(t=>project(t,view,groups[t.group]??inert)));
@@ -56,14 +56,25 @@ function animatedProjection(view, tiles, base, scene, motion, progress) {
   if(!motion || !progress || progress===1)return base;
   const {axis,angle,low,high,cuts}=motion;
   const rotate=rotation(axis,angle*progress), transform={point:rotate,normal:rotate};
-  const moving=tile=>{const level=dot(tile.anchor,axis);return level>=low&&level<=high;};
-  const result=base.filter(tile=>!moving(tile));
-  for(const tile of tiles)if(moving(tile))result.push(project(tile,view,transform));
+  const slice=tile=>sliceIndex(dot(tile.anchor,axis),low,high);
+  const result=[], slabs=splitShell?[[],[],[]]:null;
+  const add=(tile,group)=>{
+    if(tile)(slabs?.[group]??result).push(tile);
+  };
+  for(const tile of base){
+    const group=slice(tile);
+    if(group!==1)add(tile,group);
+  }
+  for(const tile of tiles)if(slice(tile)===1)add(project(tile,view,transform),1);
+  const planes=[-Infinity,Infinity];
   if(!scene.anchors)cuts.forEach((cut,index)=>{
     if(!cut.length)return;
     const points=vertices(cut), cap={id:-1,pick:-1,fill:'#394859',normal:scaled(axis,index?-1:1),points,center:center(points)};
-    result.push(project(cap,view),project({...cap,normal:scaled(cap.normal,-1)},view,transform));
+    planes[index]=dot(cap.center,axis);
+    add(project(cap,view),index?2:0);
+    add(project({...cap,normal:scaled(cap.normal,-1)},view,transform),1);
   });
+  if(slabs)return sliceOrder(dot(view.forward,axis)*lens,...planes).flatMap(group=>slabs[group]);
   return surfaceOrder(result);
 }
 function motionFor(scene,move) {
@@ -95,8 +106,14 @@ export default function PuzzleScene({scene,meshFor,state,palette,title,transitio
   const motion=frame&&motionFor(geometry,frame.move);
   const tiles=useMemo(()=>surfaces(geometry),[geometry]);
   const view=useMemo(()=>camera(pose),[pose.yaw,pose.pitch]);
-  const base=useMemo(()=>surfaceOrder(tiles.map(tile=>project(tile,view))),[tiles,view]);
-  const visible=animatedProjection(view,tiles,base,geometry,motion,frame?.progress??0);
+  // Dense meshes use the closed convex shell. The moving and fixed slabs
+  // have disjoint interiors, so each can be projected and drawn as a unit.
+  const splitShell=!geometry.fills&&!geometry.anchors&&!geometry.supports?.length;
+  const base=useMemo(()=>{
+    const projected=tiles.map(tile=>project(tile,view));
+    return splitShell?projected.filter(Boolean):surfaceOrder(projected);
+  },[tiles,view,splitShell]);
+  const visible=animatedProjection(view,tiles,base,geometry,motion,frame?.progress??0,splitShell);
   const labels=marks?.(shown);
   const selectable=t=>t.pick>=0&&!protectedPick?.(t.pick);
 

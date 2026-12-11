@@ -586,6 +586,11 @@ public:
             tabs->setCurrentIndex(2);targetChoice->setCurrentIndex(0);drawEdit();
             if(!snapshot(model+"-editor"))return false;
         }
+        const int largest=catalog->findData("pg-40x40x40");
+        if(largest<0)return false;
+        catalog->setCurrentIndex(largest);
+        QApplication::processEvents();
+        if(!observeTurn(practicePage,"F"))return false;
         return true;
     }
     ~Window() override {if(cancellation)cancellation->cancel();}

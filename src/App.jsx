@@ -165,7 +165,7 @@ function App() {
       if (installing.state === "redundant") setCache("离线缓存未完成，联网重开可重试");
       if (installing.state === "activated") setCache("已可离线使用");
     };
-    navigator.serviceWorker.register(import.meta.env.BASE_URL + "sw.js").then(registration => {
+    navigator.serviceWorker.register(import.meta.env.BASE_URL + "sw.js", {updateViaCache:"none"}).then(registration => {
       if (!active) return;
       if (registration.active) setCache("已可离线使用");
       else setCache("正在下载离线型号包…");

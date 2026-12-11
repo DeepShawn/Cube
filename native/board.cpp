@@ -13,7 +13,9 @@
 #include <QWheelEvent>
 #include <QtMath>
 #include <algorithm>
+#include <array>
 #include <deque>
+#include <limits>
 #include <optional>
 #include "widgets/MdButton.h"
 
@@ -447,11 +449,15 @@ void Board::Diagram::paintEvent(QPaintEvent*){
         const double phase=drive.phase==1?unit((fraction-.18)/.64):fraction;
         drives.push_back({QQuaternion::fromAxisAndAngle(drive.axis,qRadiansToDegrees(drive.angle*phase)),drive.pivot,drive.drift*shift});
     }
+    const bool splitShell=!mesh.isMechanism&&!mesh.hasAnchors&&mesh.plates==mesh.surfaces.size();
+    std::array<QList<int>,3> slabs;
+    const double infinity=std::numeric_limits<double>::infinity();
+    double lower=-infinity,upper=infinity;
     QList<Projection> painted;painted.reserve(mesh.surfaces.size()/2+4);
     const auto screen=[&](const QVector3D &position){
         return origin+QPointF(dot(position,right),dot(position,down))*(scale*Lens/(Lens-dot(position,camera)));
     };
-    const auto project=[&](const Surface &tile,const Rigid &transform){
+    const auto project=[&](const Surface &tile,const Rigid &transform,int slab){
         const auto center=transform.point(tile.center),normal=transform.normal(tile.normal);
         const double near=dot(normal,camera)*Lens, distance=near-dot(normal,center);
         if(distance<=.001*Lens)return;
@@ -460,11 +466,13 @@ void Board::Diagram::paintEvent(QPaintEvent*){
         const auto light=std::clamp(.78f+.15f*dot(normal,camera)-.19f*dot(normal,down)-.12f*dot(normal,right),.47f,1.13f);
         painted.push_back({&tile,std::move(outline),screen(center),light,dot(center,camera),
                            distance,near,dot(normal,right),dot(normal,down)});
+        if(splitShell)slabs[slab].push_back(painted.size()-1);
     };
     for(const auto &tile:mesh.surfaces){
         const float axial=dot(tile.anchor,axis);
-        if(tile.group>=0&&tile.group<drives.size())project(tile,drives[tile.group]);
-        else project(tile,turning&&axial>=low&&axial<=high?rotation:still);
+        const int slab=axial<low?0:axial>high?2:1;
+        if(tile.group>=0&&tile.group<drives.size())project(tile,drives[tile.group],slab);
+        else project(tile,turning&&slab==1?rotation:still,slab);
     }
     const auto cuts=current.motion.value("cuts").toList();
     QList<Surface> caps;
@@ -475,10 +483,19 @@ void Board::Diagram::paintEvent(QPaintEvent*){
         const auto normal=i?-axis:axis;
         auto fixed=surface(-1,points,normal);fixed.fill=QColor("#394859");
         auto moving=fixed;moving.normal=-normal;
+        if(i==0)lower=dot(fixed.center,axis);else upper=dot(fixed.center,axis);
         caps<<fixed<<moving;
+        project(caps.at(caps.size()-2),still,i?2:0);
+        project(caps.back(),rotation,1);
     }
-    for(int i=0;i<caps.size();++i)project(caps[i],i%2?rotation:still);
-    const auto order=surfaceOrder(painted,origin,scale);
+    QList<int> order;
+    if(splitShell){
+        // The eye's position along the cut axis orders the convex slabs.
+        const double eye=Lens*dot(camera,axis);
+        const auto pieces=eye>=upper?std::array{0,1,2}:eye<=lower?std::array{2,1,0}:std::array{0,2,1};
+        order.reserve(painted.size());
+        for(int piece:pieces)order+=slabs[piece];
+    }else order=surfaceOrder(painted,origin,scale);
 
     hits.clear();
     QStringList marks;

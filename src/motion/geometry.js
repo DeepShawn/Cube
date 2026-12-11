@@ -11,6 +11,16 @@ export function rotation(axis, angle) {
   return v => add(add(scale(v, c), scale(cross(axis, v), s)), scale(axis, dot(axis, v) * (1 - c)));
 }
 
+export function sliceIndex(level, low, high) {
+  return level < low ? 0 : level > high ? 2 : 1;
+}
+
+// A ray can cross the parallel cuts only in one direction. If the eye
+// sits between them, the two outer sections cannot overlap in projection.
+export function sliceOrder(eye, lower, upper) {
+  return eye >= upper ? [0, 1, 2] : eye <= lower ? [2, 1, 0] : [0, 2, 1];
+}
+
 function section(faces, axis, level) {
   const points = [];
   for (const polygon of faces) {

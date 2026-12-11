@@ -264,7 +264,8 @@ private struct Projection {
     }
 
     func visible(_ mesh: PuzzleMesh, motion: TurnMotion?, progress: Double) -> [ProjectedTile] {
-        var projected: [ProjectedTile]
+        let splitShell = mesh.kind == nil && !mesh.hasAnchors && mesh.tiles.count == mesh.plates
+        var projected: [ProjectedTile] = []
         if !mesh.drives.isEmpty {
             let groups = mesh.drives.map { $0.transform(progress) }
             projected = mesh.tiles.compactMap { tile in
@@ -273,19 +274,36 @@ private struct Projection {
         } else if let motion, let axis = motion.axis.map(vectors)?.first, let angle = motion.angle,
                   let low = motion.low, let high = motion.high, progress > 0 {
             let rotate = RigidTransform(rotation: simd_quatd(angle: angle * progress, axis: axis))
-            projected = mesh.tiles.compactMap { tile in
-                project(tile, transform: (low...high).contains(simd_dot(tile.anchor, axis)) ? rotate : nil)
+            var slabs: [[ProjectedTile]] = [[], [], []]
+            var lower = -Double.infinity
+            var upper = Double.infinity
+            func add(_ tile: PuzzleMesh.Tile, to slab: Int, transform: RigidTransform? = nil) {
+                guard let visible = project(tile, transform: transform) else { return }
+                if splitShell { slabs[slab].append(visible) } else { projected.append(visible) }
+            }
+            for tile in mesh.tiles {
+                let depth = simd_dot(tile.anchor, axis)
+                let slab = depth < low ? 0 : depth > high ? 2 : 1
+                add(tile, to: slab, transform: slab == 1 ? rotate : nil)
             }
             for (i, cut) in (motion.cuts ?? []).enumerated() where !cut.isEmpty && !mesh.hasAnchors {
                 let points = vectors(cut), normal = i == 0 ? axis : -axis
                 let cutColor = rgb(0x394859)
-                if let fixed = project(.init(-1, points, normal, fill: cutColor)) { projected.append(fixed) }
-                if let moving = project(.init(-1, points, -normal, fill: cutColor), transform: rotate) { projected.append(moving) }
+                let fixed = PuzzleMesh.Tile(-1, points, normal, fill: cutColor)
+                if i == 0 { lower = simd_dot(fixed.center, axis) } else { upper = simd_dot(fixed.center, axis) }
+                add(fixed, to: i == 0 ? 0 : 2)
+                add(.init(-1, points, -normal, fill: cutColor), to: 1, transform: rotate)
+            }
+            if splitShell {
+                // The eye's position along the cut axis orders the convex slabs.
+                let eye = simd_dot(front, axis) * lens
+                let order = eye >= upper ? [0, 1, 2] : eye <= lower ? [2, 1, 0] : [0, 2, 1]
+                return order.flatMap { slabs[$0] }
             }
         } else {
             projected = mesh.tiles.compactMap { project($0) }
         }
-        return surfaceOrder(projected, origin: origin, scale: scale)
+        return splitShell ? projected : surfaceOrder(projected, origin: origin, scale: scale)
     }
 }
 

@@ -42,6 +42,7 @@ const release = hash.digest('hex').slice(0, 20);
 const worker = `const prefix = 'deepshawn-cube:' + self.registration.scope + ':';
 const cacheName = prefix + '${release}';
 const indexUrl = new URL('index.html', self.registration.scope).href;
+const assetDirectory = new URL('assets/', self.registration.scope).href;
 const urls = ${JSON.stringify(files)}.map(path => new URL(path, self.registration.scope).href);
 const assets = new Set(urls);
 
@@ -87,13 +88,14 @@ self.addEventListener('install', event => {
       }
       await Promise.all(Array.from({length:4},downloadNext));
     }
+    await self.skipWaiting();
   })());
 });
 self.addEventListener('activate', event => {
   event.waitUntil((async () => {
-    for (const key of await caches.keys()) {
-      if (key.startsWith(prefix) && key !== cacheName) await caches.delete(key);
-    }
+    // Keep the previous fingerprinted assets usable by tabs still open.
+    const older = (await caches.keys()).filter(key => key.startsWith(prefix) && key !== cacheName);
+    await Promise.all(older.slice(0, -1).map(key => caches.delete(key)));
     await self.clients.claim();
   })());
 });
@@ -101,12 +103,28 @@ self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
   url.search = '';
+  url.hash = '';
   if (!url.href.startsWith(self.registration.scope)) return;
-  const path = assets.has(url.href) ? url.href :
-    (event.request.mode === 'navigate' ? indexUrl : null);
-  if (!path) return;
+  const path = url.href;
+  const entry = event.request.mode === 'navigate' && (path === self.registration.scope || path === indexUrl);
+  const fingerprinted = path.startsWith(assetDirectory);
+  if (!entry && !assets.has(path) && !fingerprinted) return;
   event.respondWith((async () => {
     const cache = await caches.open(cacheName);
+    if (entry) {
+      const limit = new AbortController();
+      const timer = setTimeout(() => limit.abort(), 2200);
+      try {
+        const response = await fetch(event.request, {cache:'no-cache', signal:limit.signal});
+        if (response.ok) return response;
+      } catch {}
+      finally { clearTimeout(timer); }
+      return (await cache.match(indexUrl)) || Response.error();
+    }
+    if (fingerprinted) {
+      const saved = await caches.match(path);
+      if (saved) return saved;
+    }
     return (await cache.match(path)) || fetch(event.request);
   })());
 });
