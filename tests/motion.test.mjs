@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {center, dot, rotation, vertices} from '../src/motion/geometry.js';
+import {add, center, dot, rotation, scale, sliceIndex, sliceOrder, vertices} from '../src/motion/geometry.js';
 import {builtinScenes, mirrorMesh} from '../src/motion/builtins.js';
 import {mechanismMesh, rigidTransform} from '../src/motion/mechanisms.js';
-import {solidScene, surfaceOrder} from '../src/motion/solids.js';
+import {lens, solidScene, surfaceOrder} from '../src/motion/solids.js';
 import {MIRROR_DIMENSIONS} from '../src/mirror/geometry.js';
 import {applyMove, SOLVED} from '../src/cube.js';
 import {clockMove, clockTurnDeltas, flipPins} from '../src/special/clock-rules.js';
@@ -33,6 +33,42 @@ test('every generated model animates its selectable and solver moves into the co
       }
     }
   }
+});
+
+test('the 40×40×40 front layer stays in front of the cut throughout a turn', async () => {
+  const {scene}=JSON.parse(await readFile('public/models/pg-40x40x40.json','utf8'));
+  const {axis,low,high,cuts,angle}=scene.motions.F;
+  const forward=[Math.sin(.56)*Math.cos(.39),Math.sin(.39),Math.cos(.56)*Math.cos(.39)];
+  const eye=scale(forward,lens);
+  const cap=center(vertices(cuts[0])), lower=dot(cap,axis);
+  const order=sliceOrder(dot(eye,axis),lower,Infinity);
+  const front=scene.normals.findIndex(n=>dot(n,axis)>.99);
+  const plates=scene.polygons.filter((_,i)=>scene.faceOf[i]===front).map(p=>center(vertices(p)));
+  for(const progress of [.06,.25,.5,.75,.94]){
+    const turn=rotation(axis,angle*progress);
+    let coveredByOldOrder=0;
+    for(const plate of plates){
+      const point=turn(plate);
+      const ray=add(point,scale(eye,-1));
+      const throughCap=(lower-dot(eye,axis))/dot(ray,axis);
+      const intersection=add(eye,scale(ray,throughCap));
+      if(Math.abs(intersection[0])>.55||Math.abs(intersection[1])>.55)continue;
+      if(dot(point,forward)<dot(cap,forward))coveredByOldOrder++;
+      assert.ok(throughCap>1,'the ray reaches the colored plate before the dark cut');
+      assert.ok(order.indexOf(sliceIndex(dot(plate,axis),low,high))>order.indexOf(0));
+    }
+    assert.ok(coveredByOldOrder>100,'the old center-depth sort hides the face in this view');
+  }
+});
+
+test('a two-sided inner slice orders correctly in front, behind, and between its cuts', async () => {
+  const {scene}=JSON.parse(await readFile('public/models/pg-40x40x40.json','utf8'));
+  const {axis,cuts}=scene.motions['20F'];
+  const [lower,upper]=cuts.map(c=>dot(center(vertices(c)),axis));
+  assert.ok(lower<upper);
+  assert.deepEqual(sliceOrder(upper+.02,lower,upper),[0,1,2]);
+  assert.deepEqual(sliceOrder(lower-.02,lower,upper),[2,1,0]);
+  assert.deepEqual(sliceOrder((lower+upper)/2,lower,upper),[0,2,1]);
 });
 
 const close = (a,b) => a.every((v,i)=>Math.abs(v-b[i])<.000002);
