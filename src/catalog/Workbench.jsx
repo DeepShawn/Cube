@@ -2,6 +2,7 @@ import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {Button,Card,Segments,Select} from '../ui.jsx';
 import {supportsBigCube} from './advanced-solvers.js';
 import Board from './Board.jsx';
+import PuzzleScene from '../motion/PuzzleScene.jsx';
 import CatalogCourse from './Course.jsx';
 import Replay from './Replay.jsx';
 import {apply,applyAll,scrambleModel,same,notation} from './engine.js';
@@ -11,6 +12,7 @@ export default function CatalogWorkbench({model,row,tab,onRecord,player,onNaviga
   const [history,setHistory]=useState(()=>scrambleModel(model,8));
   const [position,setPosition]=useState(history.length);
   const [state,setState]=useState(()=>applyAll(model,model.solved,history));
+  const [transition,setTransition]=useState(null);
   const [layer,setLayer]=useState(model.selectable[0]);
   const layers=useMemo(()=>model.selectable.map(name=>opt(name)),[model]);
   const [mix,setMix]=useState(history);
@@ -33,6 +35,7 @@ export default function CatalogWorkbench({model,row,tab,onRecord,player,onNaviga
   function assign(value){cancel();setSolution(null);setPlaying(false);setError('');(side==='A'?setSource:setGoal)(value);}
   function move(op){
     const next=[...trace,op],nextState=apply(model,state,op);setState(nextState);setHistory(next);setPosition(next.length);
+    setTransition({from:state,to:nextState,move:op});
     if(ranked){
       const now=performance.now();if(started.current===null)started.current=now;
       if(same(nextState,model.solved)){
@@ -42,9 +45,10 @@ export default function CatalogWorkbench({model,row,tab,onRecord,player,onNaviga
   }
   function seekHistory(delta){
     const [name,power]=history[delta>0?position:position-1];
-    setState(apply(model,state,[name,delta*power]));setPosition(position+delta);setRanked(false);
+    const op=[name,delta*power], next=apply(model,state,op);
+    setState(next);setTransition({from:state,to:next,move:op});setPosition(position+delta);setRanked(false);
   }
-  function reset(next,competition){setState(applyAll(model,model.solved,next));setHistory(next);setPosition(next.length);setMix(next);setRanked(competition);started.current=null;}
+  function reset(next,competition){setTransition(null);setState(applyAll(model,model.solved,next));setHistory(next);setPosition(next.length);setMix(next);setRanked(competition);started.current=null;}
   function solve(){
     cancel();setError('');setSolution(null);setPlaying(false);setStep(0);setBusy(true);
     const w=import.meta.env.DEV?new Worker(new URL('./catalog-worker.js',import.meta.url),{type:'module'}):new Worker(new URL('./catalog-worker.js',import.meta.url));worker.current=w;
@@ -64,9 +68,9 @@ export default function CatalogWorkbench({model,row,tab,onRecord,player,onNaviga
     {(!specialized||model.colorChain)&&<Select value={budget} aria-label="搜索时限" onValueChange={setBudget} items={[opt('4000','4 秒'),opt('20000','20 秒'),opt('90000','90 秒'),opt('0','持续搜索（可取消）')]}/>}
     <div className="inline-controls"><Button disabled={busy} onClick={solve}>计算 A → B</Button>{busy&&<Button onClick={cancel}>取消</Button>}</div>{error&&<p role="alert">{error}</p>}</Card>
     <Replay model={model} solution={solution} editState={edit.state} step={step} setStep={setStep} playing={playing} setPlaying={setPlaying}/></div>;
-  return <div className="work-grid"><Card className="panel"><h2>{row.name}展开图</h2><Board model={model} state={state}/><p className="hint">{model.faceNames.length} 个面 · {state.length} 片 · {same(state,model.solved)?'已复原':'练习中'}</p></Card>
+  return <div className="work-grid"><Card className="panel"><h2>{row.name}</h2><PuzzleScene scene={model.scene} title={row.name} state={state} palette={model.palette} transition={transition} onTurn={name=>move([name,reverse?-1:1])}/><p className="hint">拖动查看各面，点面片转层。{same(state,model.solved)?'已复原':'练习中'}</p></Card>
     <Card className="panel"><h2>转层</h2><Segments options={[opt('cw','正转'),opt('ccw','逆转')]} value={reverse?'ccw':'cw'} onValueChange={v=>setReverse(v==='ccw')} aria-label="转动方向"/>
-    <div className="inline-controls turn-list">{(layers.length<=36?model.selectable:model.selectable.filter(name=>/^[URFDLB]$/.test(name))).map(name=><Button key={name} onClick={()=>move([name,reverse?-1:1])}>{name}</Button>)}</div>
+    <div className="inline-controls turn-list">{(layers.length<=36?model.selectable:model.selectable.filter(name=>/^[URFDLB]$/.test(name))).map(name=><Button key={name} aria-label={'转动 '+name} onClick={()=>move([name,reverse?-1:1])}>{name}</Button>)}</div>
     {layers.length>36&&<div className="inline-controls"><Select aria-label="选择转层" items={layers} value={layer} onValueChange={setLayer}/><Button onClick={()=>move([layer,reverse?-1:1])}>转动选定层</Button></div>}
     <div className="inline-controls"><Button disabled={position===0} onClick={()=>seekHistory(-1)}>撤销</Button><Button disabled={position===history.length} onClick={()=>seekHistory(1)}>重做</Button><Button onClick={()=>reset(scrambleModel(model,8),true)}>重新打乱</Button><Button onClick={()=>reset([],false)}>复位</Button></div><p className="scramble"><strong>打乱公式</strong><code>{mix.map(notation).join(' ')||'标准态'}</code></p></Card></div>;
 }

@@ -4,7 +4,8 @@ import {MIRROR_LESSONS} from '../src/mirror/lessons.js'
 import {calibrationError} from '../src/mirror/geometry.js'
 import {picture} from './picture.js'
 import {mechanics} from './mechanical.js'
-import {mechanicalInverse} from '../src/mechanical/rules.js'
+import {mechanical, mechanicalInverse, gearTurnDeltas, teeth} from '../src/mechanical/rules.js'
+import {clockTurnDeltas} from '../src/special/clock-rules.js'
 import {inverseClock} from '../src/special/rules.js'
 import {inverseSquare} from '../src/special/square-rules.js'
 import {buildCatalogCourses} from '../src/catalog/courses.js'
@@ -16,6 +17,7 @@ import { pocket } from '../src/puzzles/pocket.js'
 import { pyraminx } from '../src/puzzles/pyraminx.js'
 import { pocketLessons, pyramidLessons } from '../src/puzzles/lessons.js'
 import { apply as applyGeometry, applyAll as applySequence, scrambleModel, validateCatalog, solveCatalog } from '../src/catalog/engine.js'
+import {builtinScenes} from '../src/motion/builtins.js'
 const getPuzzle = id => id==='222' ? {...pocket,lessons:pocketLessons} : {...pyraminx,lessons:pyramidLessons}
 let catalog = []
 const models = new Map()
@@ -33,13 +35,11 @@ function geometry(op,id,args) {
   const model=models.get(id), item=catalog.find(row=>row.id===id)
   if(!model)throw Error('缺少该型号的本地数据')
   if(op==='definition') {
-    const touchTurns=Array(model.solved.length).fill('')
-    for(const name of model.selectable)for(const cycle of model.turns[name])for(const i of cycle) {
-      if(!touchTurns[i] || model.faceNames[model.solved[i]]===name)touchTurns[i]=name
-    }
-    return {faces:model.faceNames, size:0, solved:encode(model.solved), moves:model.selectable.flatMap(m=>[token([m,1]),token([m,-1])]), palette:model.palette, polygons:model.polygons, touchTurns}
+    return {faces:model.faceNames, size:0, solved:encode(model.solved), moves:model.selectable.flatMap(m=>[token([m,1]),token([m,-1])]),
+      palette:model.palette, polygons:model.polygons, scene:model.scene}
   }
   if(op==='turn')return encode(applyGeometry(model,decode(args[0]),parse(args[1])))
+  if(op==='run')return encode(applySequence(model,decode(args[0]),JSON.parse(args[1]).map(parse)))
   if(op==='validate')return validateCatalog(model,decode(args[0]))||''
   if(op==='scramble')return scrambleModel(model).map(token)
   if(op==='solve')return solveCatalog(model,decode(args[0]),decode(args[1]),{
@@ -85,18 +85,35 @@ export function seedTables(json) {
   Cube.moveTables=tables.moves
   Cube.pruningTables=tables.pruning
 }
+function inverse(id,m) {
+  if(id.startsWith('pg-')){const [face,power]=parse(m);return token([face,-power])}
+  if(id==='clock')return inverseClock([m])[0]
+  if(id==='sq1')return inverseSquare([m])[0]
+  if(id==='gearshift'||id==='band222')return mechanicalInverse([m])[0]
+  return reverseMoves([m],id)[0]
+}
 export function invoke(op,id,...args) {
   if(op==='catalog') return ids.map(id=>({id,name:names[id]})).concat(catalog.map(({id,name})=>({id,name})))
-  if(op==='unturn'){
-    const [state,m]=args
-    let reverse
-    if(id.startsWith('pg-')){const [face,power]=parse(m);reverse=token([face,-power])}
-    else if(id==='clock')reverse=inverseClock([m])[0]
-    else if(id==='sq1')reverse=inverseSquare([m])[0]
-    else if(id==='gearshift'||id==='band222')reverse=mechanicalInverse([m])[0]
-    else reverse=reverseMoves([m],id)[0]
-    return invoke('turn',id,state,reverse)
+  if(op==='inverse')return inverse(id,args[0])
+  if(op==='unturn')return invoke('turn',id,args[0],inverse(id,args[1]))
+  if(op==='run'&&!id.startsWith('pg-'))return JSON.parse(args[1]).reduce((state,m)=>invoke('turn',id,state,m),args[0])
+  if(op==='motion'){
+    const [move]=args
+    if(id==='clock')return move==='y2'?{flip:true}:{deltas:clockTurnDeltas(move)}
+    if(id==='sq1')return move==='/'?{flip:true}:{deltas:move.slice(1,-1).split(',').map(Number)}
+    if(id==='gearshift')return {deltas:gearTurnDeltas(move)}
+    const [face,power]=id.startsWith('pg-')?parse(move):[move,1]
+    const motion=(builtinScenes[id] ?? models.get(id)?.scene)?.motions[face]
+    return motion?{...motion,angle:motion.angle*power}:{}
   }
+  if(op==='canTurn'&&id==='band222')return mechanical(id).legal(args[0],args[1])
+  if(op==='canTurn'&&id==='sq1'){try{special(id,'turn',args);return true}catch{return false}}
+  if(op==='canTurn')return true
+  if(op==='edit'&&id==='gearshift'){
+    const [state,position,color]=args, i=Number(position), v=Number(color)
+    return v<teeth[i]?state.slice(0,i)+v+state.slice(i+1):state
+  }
+  if(op==='definition'&&builtinScenes[id])return {...definitionFor(id),scene:builtinScenes[id]}
   if(id==='mirror'){
     if(op==='lessons')return courses(id)
     if(op==='calibrate')return calibrationError(JSON.parse(args[0]))||''
@@ -124,4 +141,11 @@ export function invoke(op,id,...args) {
     return moves
   }
   throw Error('未知操作')
+}
+
+function definitionFor(id) {
+  if(id==='picture')return picture('definition',[])
+  if(id==='band222')return mechanics(id,'definition',[])
+  const def=definition(id==='mirror'?'333':id)
+  return {faces:def.faceOrder,size:def.faceSize,solved:def.solved,moves:Object.keys(def.turns)}
 }

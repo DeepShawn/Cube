@@ -18,6 +18,7 @@ import {
   validateSquare,
 } from "./square-rules.js";
 import { specialScramble, inverseClock, SPECIAL_LESSONS } from "./rules.js";
+import { useReplayTurn } from "../motion/useTurnAnimation.js";
 const specs = {
   clock: {
     solved: clockSolved,
@@ -46,7 +47,14 @@ function practiceBoard(id) {
   const spec = specs[id],
     scramble = specialScramble(id),
     start = scramble.reduce(spec.move, spec.solved());
-  return { history: [start], offset: 0, scramble, ranked: true };
+  return { history: [start], actions: [], offset: 0, scramble, ranked: true };
+}
+function turnSequence(spec, state, moves) {
+  return moves.map(move => {
+    const from = state;
+    state = spec.move(state, move);
+    return {from, to:state, move, duration:move==='y2'||move==='/' ? 310 : 230};
+  });
 }
 function Review({ spec, origin, moves, onPractice }) {
   const [n, setN] = useState(0),
@@ -58,6 +66,7 @@ function Review({ spec, origin, moves, onPractice }) {
     return list;
   }, [origin, moves, spec]);
   const end = n === moves.length;
+  const transition = useReplayTurn(n, moves, frames[n], move => spec.inverse([move])[0]);
   useEffect(() => {
     if (!run || end) return;
     const timer = setTimeout(() => {
@@ -72,7 +81,7 @@ function Review({ spec, origin, moves, onPractice }) {
   };
   return (
     <>
-      <spec.Board state={frames[n]} />
+      <spec.Board state={frames[n]} transition={transition} />
       <p className="lesson-progress" aria-live="polite">
         {n} / {moves.length} 步 · {end ? "已到达目标" : "下一步 " + moves[n]}
       </p>
@@ -279,12 +288,14 @@ function Workbench({ id, tab, onRecord, player, onNavigate }) {
     setBoard(next);
   }
   function takeOver(s) {
-    replace({ history: [s], offset: 0, scramble: [], ranked: false });
+    replace({ history: [s], actions: [], offset: 0, scramble: [], ranked: false });
     onNavigate?.("play");
   }
   function apply(moves) {
-    const next = moves.reduce(spec.move, current);
-    if (spec.eq(current, next)) return;
+    const transition = turnSequence(spec, current, moves);
+    const next = transition.at(-1)?.to;
+    if (!next) return;
+    if (spec.eq(current, next)) {setBoard({...board, transition});return;}
     if (board.ranked && !timing.current)
       timing.current = {
         start: performance.now(),
@@ -304,9 +315,16 @@ function Workbench({ id, tab, onRecord, player, onNavigate }) {
     setBoard({
       ...board,
       history: [...board.history.slice(0, board.offset + 1), next],
+      actions: [...board.actions.slice(0, board.offset), moves],
+      transition,
       offset: board.offset + 1,
       ranked: board.ranked && !solved,
     });
+  }
+  function seek(delta) {
+    const offset = board.offset + delta;
+    const moves = delta > 0 ? board.actions[board.offset] : spec.inverse(board.actions[offset]);
+    replace({...board, offset, ranked:false, transition:turnSequence(spec,current,moves)});
   }
   if (tab === "learn")
     return <Tutorial id={id} spec={spec} onPractice={takeOver} />;
@@ -328,7 +346,7 @@ function Workbench({ id, tab, onRecord, player, onNavigate }) {
                 : "自由练习"}
           </span>
         </div>
-        <spec.Board state={current} />
+        <spec.Board state={current} transition={board.transition} />
       </Card>
       <div className="sidebar">
         <Card className="panel">
@@ -337,17 +355,13 @@ function Workbench({ id, tab, onRecord, player, onNavigate }) {
           <div className="inline-controls">
             <Button
               disabled={!board.offset}
-              onClick={() =>
-                replace({ ...board, offset: board.offset - 1, ranked: false })
-              }
+              onClick={() => seek(-1)}
             >
               撤销
             </Button>
             <Button
               disabled={board.offset + 1 === board.history.length}
-              onClick={() =>
-                replace({ ...board, offset: board.offset + 1, ranked: false })
-              }
+              onClick={() => seek(1)}
             >
               重做
             </Button>

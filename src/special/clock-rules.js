@@ -31,8 +31,7 @@ const groups = Object.fromEntries(
     return [group, vector];
   }),
 );
-export function clockMove(state, token) {
-  if (token === "y2") return [...state.slice(9), ...state.slice(0, 9)];
+export function clockTurnDeltas(token) {
   const match = /^([A-Z.]+)(\d{1,2})([+-])$/.exec(token);
   if (!match) throw Error("无法识别魔表转法：" + token);
   const ticks = Number(match[2]) * (match[3] === "+" ? 1 : -1);
@@ -47,7 +46,12 @@ export function clockMove(state, token) {
       v[9 + oppositeCorners[pin]] = -1;
     }
   }
-  return state.map((n, i) => mod(n + v[i] * ticks));
+  return v.map(n => n * ticks);
+}
+export function clockMove(state, token) {
+  if (token === "y2") return [...state.slice(9), ...state.slice(0, 9)];
+  const delta = clockTurnDeltas(token);
+  return state.map((n, i) => mod(n + delta[i]));
 }
 export function editClockDial(state, index, value) {
   const next = state.slice(),

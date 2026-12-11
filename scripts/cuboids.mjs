@@ -1,3 +1,5 @@
+import {buildScene} from '../src/motion/geometry.js';
+
 // Rigid cuboids. A non-square layer may only turn 180 degrees without changing shape.
 const sides=[
  ['U',[0,1,0],[1,0,0],[0,0,1],'#f5f3e9'],['R',[1,0,0],[0,0,-1],[0,-1,0],'#e94f42'],
@@ -49,6 +51,18 @@ export function cuboid(dims) {
  for(const cycles of Object.values(turns))for(const c of cycles)for(const k of c)parent[find(cellOf[k])]=find(cellOf[c[0]]);
  cells.forEach((cell,i)=>(pieces['orbit'+find(i)]??=[]).push(cell));
  const id='pg-cuboid-'+dims.join('x');
- return {id,faceNames:sides.map(s=>s[0]),palette:sides.map(s=>s[4]),solved,polygons,turns,pieces,selectable:Object.keys(turns)};
+ const selectable=Object.keys(turns), touch=solved.map(()=> '');
+ for(const move of selectable)for(const cycle of turns[move])for(const i of cycle){
+   if(!touch[i] || move.replace('²','')===sides[solved[i]][0])touch[i]=move;
+ }
+ const around=[[-1,-1],[1,-1],[1,1],[-1,1]];
+ const scene=buildScene({id, faceOf:solved, turns, touch,
+   axes:sides.map(([,n])=>({axis:n,order:4})),
+   hull:sides.map(([,n,r,d])=>around.flatMap(([a,b])=>n.map((v,i)=>(v+a*r[i]+b*d[i])*dims[i]))),
+   polygons:slots.map(({p,n},i)=>{
+     const [,,r,d]=sides[solved[i]];
+     return around.flatMap(([a,b])=>p.map((v,j)=>v+n[j]+a*r[j]+b*d[j]));
+   })});
+ return {id,faceNames:sides.map(s=>s[0]),palette:sides.map(s=>s[4]),solved,polygons,turns,pieces,selectable,scene};
 }
 export const cuboidSizes=[[2,2,3],[2,2,4],[2,3,3],[3,3,4],[3,3,5],[3,4,5],[4,4,5],[4,4,6],[2,3,4]];

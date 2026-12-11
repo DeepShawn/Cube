@@ -4,12 +4,13 @@ import { geometryId, familyOf, modelTitle } from '../src/catalog/definitions.js'
 
 import {addStabilizer} from './stabilizers.mjs';
 import { cuboid, cuboidSizes } from './cuboids.mjs';
+import {buildScene, permutationCycles, unit} from '../src/motion/geometry.js';
 const output='public/models';
 await mkdir(output,{recursive:true});
 const packageVersion=JSON.parse(await readFile('node_modules/cubing/package.json','utf8')).version;
 const {createHash}=await import('node:crypto');
 const stamp=createHash('sha256').update(packageVersion);
-for(const file of ['scripts/models.mjs','scripts/stabilizers.mjs','scripts/cuboids.mjs','src/catalog/definitions.js']) stamp.update(await readFile(file));
+for(const file of ['scripts/models.mjs','scripts/stabilizers.mjs','scripts/cuboids.mjs','src/catalog/definitions.js','src/motion/geometry.js']) stamp.update(await readFile(file));
 const chainFiles=(await readdir('data/chains')).filter(f=>f.endsWith('.json')).sort();
 for(const f of chainFiles)stamp.update(f).update(await readFile('data/chains/'+f));
 const format=stamp.digest('hex');
@@ -19,20 +20,6 @@ try {
   if ((await readFile(cacheStamp,'utf8'))===format && (await readdir(output)).length>=index.length+1) process.exit(0);
 } catch {}
 const rows=[];
-function permCycles(destinations) {
-  const seen=new Set(),cycles=[];
-  for (let i=0;i<destinations.length;i++) {
-    if (seen.has(i)) continue;
-    const cycle=[];let slot=i;
-    while(!seen.has(slot)) {
-      if(!Number.isInteger(slot)||slot<0||slot>=destinations.length) throw Error('Invalid sticker mapping');
-      seen.add(slot);cycle.push(slot);slot=destinations[slot];
-    }
-    if(slot!==i) throw Error('Sticker map is not a permutation');
-    if(cycle.length>1)cycles.push(cycle);
-  }
-  return cycles;
-}
 const named=getPG3DNamedPuzzles(), descriptions={...named};
 for(let n=2;n<=40;n++) {
   const id=[n,n,n].join('x');
@@ -72,12 +59,20 @@ for(const [name,desc] of Object.entries(descriptions)) {
       if(from===undefined)throw Error(name+' incomplete move');
       dest[from]=slot;
     }
-    return permCycles(dest);
+    return permutationCycles(dest);
   }
   for(const [move,orbits] of Object.entries(def.moves)){const c=makeCycles(orbits);if(c.length)turns[move]=c;}
   const stabilizer=await addStabilizer(name,keys,makeCycles,turns);
   const id=geometryId(name);
-  await writeFile(output+'/'+id+'.json',JSON.stringify({id,faceNames,palette,solved,polygons,turns,pieces,selectable,stabilizer}));
+  const mesh=pg.get3d();
+  const stickerMesh=new Map(mesh.stickers.map(({orbit,ord,ori,coords})=>[`${orbit}-${ord}-${ori}`,coords]));
+  const touch=solved.map(()=> '');
+  for(const move of selectable)for(const cycle of turns[move])for(const i of cycle){
+    if(!touch[i] || faceNames[solved[i]]===move)touch[i]=move;
+  }
+  const scene=buildScene({id, polygons:keys.map(key=>stickerMesh.get(key.join('-'))), faceOf:solved,
+    hull:mesh.faces.map(f=>f.coords), turns, axes:mesh.axis.map(a=>({axis:unit(a.coordinates),order:a.order})),touch});
+  await writeFile(output+'/'+id+'.json',JSON.stringify({id,faceNames,palette,solved,polygons,turns,pieces,selectable,stabilizer,scene}));
   rows.push({id,name:modelTitle(name),en:name,family:familyOf(name,desc),faces:faceNames.length,stickers:polygons.length,turns:selectable.length});
 }
 for(const dims of cuboidSizes){
