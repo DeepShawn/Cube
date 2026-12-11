@@ -422,10 +422,20 @@ struct PuzzleBoard: View {
                 let steps = clock ? 12 : gearTeeth[i]
                 let n = Int(state.codes[i]) - (clock ? 65 : 48)
                 let ticks = Double(n) + (deltas.indices.contains(i) ? deltas[i]*progress : 0)
-                let angle = ticks * .pi * 2 / Double(steps)
-                let dial = clock ? Path(ellipseIn:rect) : polygon((0..<steps*4).map { k in
-                    point(center,radius*(k%4 == 1 || k%4 == 2 ? 1 : 0.78),angle + Double(k)*Double.pi/Double(steps*2))
-                })
+                let angle = ticks * Double.pi * 2 / Double(steps)
+                let dial: Path
+                if clock {
+                    dial = Path(ellipseIn:rect)
+                } else {
+                    let spacing = Double.pi / Double(steps * 2)
+                    let points: [CGPoint] = (0..<(steps * 4)).map { k in
+                        let tip: CGFloat = k % 4 == 1 || k % 4 == 2 ? 1 : 0.78
+                        let length = Double(radius * tip)
+                        let bearing = angle + Double(k) * spacing
+                        return point(center,length,bearing)
+                    }
+                    dial = polygon(points)
+                }
                 ink.fill(dial, with:.color(clock ? (i<9 ? rgb(0xecf6f1) : rgb(0xd9e7ed)) : (steps==8 ? rgb(0xb9d3e3) : rgb(0xe8d29e))))
                 ink.stroke(dial,with:.color(darkInk),lineWidth:1)
                 if clock {

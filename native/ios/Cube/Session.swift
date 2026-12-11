@@ -86,8 +86,10 @@ struct BoardTurn {
     var dimensions: [String: Double] = (UserDefaults.standard.dictionary(forKey: "mirrorDimensions") as? [String: Double]) ??
         ["U":9, "R":12, "F":15, "D":27, "L":24, "B":21, "center":18]
     var target = false
-    var a = "", b = ""
-    var traceA = "[]", traceB = "[]"
+    var a = ""
+    var b = ""
+    var traceA = "[]"
+    var traceB = "[]"
     var answer: Walkthrough?
     var course: Walkthrough?
     var solving = false
